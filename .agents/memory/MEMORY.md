@@ -18,4 +18,4 @@
 - [Drizzle SQL composition](drizzle-query-composition.md) — arrays need explicit SQL typing; correlated selects must preserve outer-table qualification.
 - [Scholix rollout expectation](scholix-rollout-expectation.md) — user wants Scholix changes rolled into production unless they say otherwise; confirm migration prerequisites before release.
 - [Parent intake completeness](parent-intake-completeness.md) — require a distinct parent contact address, each student's lesson address, and an explicitly chosen signup reason before parent approval.
-- [Scholix batch-booking policy](batch-booking-policy.md) — follow the user's phased batch, payment, cancellation, discount, and parent/student authority rules.
+- [Scholix batch-booking policy](batch-booking-policy.md) — follow phased booking, tutor-set bulk pricing, payment, cancellation, and parent/student authority rules.
