@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import { MapPin, Video } from "lucide-react";
 import { BOOKING_TIME_ZONE } from "@/lib/bookingRequests";
 import { buildDayTimeline, calendarDateKey } from "@/lib/calendarTimeline";
+import { SessionModeLocation, SessionParentContact } from "@/components/tutor/SessionContext";
 
 const HOUR_HEIGHT = 60;
 const WEEK_MIN_WIDTH = 54 + 7 * 128;
@@ -123,15 +124,168 @@ export default function WeeklyTutorCalendarView({
   const totalHeight = hourCount * HOUR_HEIGHT;
   const hours = Array.from({ length: hourCount + 1 }, (_, index) => startHour + index);
   const selectedKey = calendarDateKey(selectedDate);
+  const selectedDay = dayData.find((day) => day.key === selectedKey) ?? dayData[0];
 
   return (
     <div className="min-w-0" data-testid="calendar-week-view">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-muted-foreground">
-        <span>Blocks use Melbourne time. Travel shows the protected buffer, not live traffic.</span>
-        <span className="sm:hidden">Scroll sideways to see the full week.</span>
+      <div className="space-y-4 md:hidden" data-testid="calendar-week-mobile">
+        <div className="grid grid-cols-7 gap-1" role="group" aria-label="Choose a day in this week">
+          {dayData.map(({ date, key, unavailable, blocks }) => {
+            const isSelected = key === selectedKey;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onSelectDate(date)}
+                aria-label={`Select ${format(date, "EEEE d MMMM")}${blocks.some((block) => block.kind === "session") ? ", has lessons" : ""}${unavailable ? ", unavailable" : ""}`}
+                aria-pressed={isSelected}
+                className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-0.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  isSelected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : unavailable
+                      ? "border-destructive/20 bg-destructive/[0.04] text-foreground hover:bg-destructive/10"
+                      : "border-border bg-card text-foreground hover:bg-muted"
+                }`}
+                data-testid={`button-week-mobile-day-${key}`}
+              >
+                <span className={`text-[10px] font-semibold uppercase ${isSelected ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+                  {format(date, "EEE")}
+                </span>
+                <span className="text-sm font-bold">{format(date, "d")}</span>
+                {blocks.some((block) => block.kind === "session") && (
+                  <span className={`h-1 w-1 rounded-full ${isSelected ? "bg-primary-foreground" : "bg-primary"}`} aria-hidden="true" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedDay && (
+          <section className="space-y-3" aria-label={`Schedule for ${format(selectedDay.date, "EEEE d MMMM")}`} data-testid="calendar-week-mobile-day">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-foreground">{format(selectedDay.date, "EEEE d MMMM")}</h3>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">Times shown in Melbourne time</p>
+              </div>
+              {selectedDay.unavailable && (
+                <span className="rounded-full bg-destructive/10 px-2.5 py-1 text-[10px] font-semibold text-destructive">
+                  Unavailable
+                </span>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-border bg-card p-3">
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Availability</p>
+              {selectedDay.unavailable ? (
+                <p className="text-xs text-destructive">No availability while this date is blocked.</p>
+              ) : selectedDay.windows.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {selectedDay.windows.map((window, index) => (
+                    <span
+                      key={`${window.startTime}-${window.endTime}-${index}`}
+                      className="rounded-lg border border-accent/20 bg-accent/5 px-2.5 py-1.5 text-xs font-medium text-foreground"
+                      data-testid={`calendar-week-mobile-window-${index}`}
+                    >
+                      {formatMinute(timeOfDay(window.startTime))}–{formatMinute(timeOfDay(window.endTime))}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">No availability window for this date.</p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <p className="px-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Schedule</p>
+              {selectedDay.blocks.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border bg-card/60 px-3 py-4 text-center text-xs text-muted-foreground">
+                  No lessons or travel blocks on this day.
+                </div>
+              ) : selectedDay.blocks.map((block) => {
+                const startLabel = formatMinute(block.startMinute);
+                const endLabel = formatMinute(block.startMinute + block.durationMinutes);
+                if (block.kind === "travel") {
+                  return (
+                    <div
+                      key={block.id}
+                      className="flex items-center gap-3 rounded-xl border border-dashed border-amber-600/35 bg-amber-50 px-3 py-2.5 text-amber-950"
+                      data-testid={`calendar-week-mobile-travel-${block.fromSession.id}-${block.toSession.id}`}
+                    >
+                      <MapPin size={15} className="shrink-0" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold">Protected travel time</p>
+                        <p className="mt-0.5 text-[11px]">{startLabel}–{endLabel} · {block.durationMinutes} min</p>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const session = block.session;
+                const pending = session.status === "pending_confirmation" || session.status === "pending_payment";
+                const complete = session.status === "completed";
+                return (
+                  <article
+                    key={block.id}
+                    className={`rounded-xl border p-3 ${
+                      pending
+                        ? "border-amber-500/25 bg-amber-50 text-amber-950"
+                        : complete
+                          ? "border-border bg-muted/50 text-foreground"
+                          : "border-primary/20 bg-primary/5 text-foreground"
+                    }`}
+                    data-testid={`calendar-week-mobile-session-${session.id}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 break-words text-sm font-semibold">{session.subject}</p>
+                      <span className="shrink-0 rounded-full bg-background/80 px-2 py-0.5 text-[10px] font-semibold">
+                        {pending ? "Pending" : complete ? "Complete" : "Booked"}
+                      </span>
+                    </div>
+                    {session.studentName && (
+                      <Link
+                        href={`/tutor/students?student=${session.studentId}`}
+                        className="mt-1 block truncate text-xs text-muted-foreground hover:text-primary hover:underline"
+                        data-testid={`link-week-mobile-student-${session.studentId}`}
+                      >
+                        {session.studentName}
+                      </Link>
+                    )}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                      <span className="font-medium">{startLabel}–{endLabel}</span>
+                      <span>{block.durationMinutes} min</span>
+                    </div>
+                    <div className="mt-2">
+                      <SessionModeLocation
+                        sessionId={session.id}
+                        studentId={session.studentId}
+                        studentName={session.studentName ?? "Student"}
+                        lessonMode={session.lessonMode ?? null}
+                        locationAddress={session.locationAddress}
+                        status={session.status}
+                      />
+                    </div>
+                    <div className="mt-2">
+                      <SessionParentContact
+                        parentId={session.parentId}
+                        studentId={session.studentId}
+                        parentName={session.parentName}
+                        parentEmail={session.parentEmail}
+                        parentPhone={session.parentPhone}
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
-      <div className="overflow-x-auto rounded-xl border border-border" role="region" aria-label="Weekly tutor schedule">
-        <div style={{ minWidth: WEEK_MIN_WIDTH }}>
+      <div className="hidden md:block">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-muted-foreground">
+          <span>Blocks use Melbourne time. Travel shows the protected buffer, not live traffic.</span>
+        </div>
+        <div className="overflow-x-auto rounded-xl border border-border" role="region" aria-label="Weekly tutor schedule">
+          <div style={{ minWidth: WEEK_MIN_WIDTH }}>
           <div className="grid grid-cols-[54px_repeat(7,minmax(128px,1fr))] border-b border-border bg-muted/25">
             <div aria-hidden="true" />
             {dayData.map(({ date, key, unavailable, blocks }) => (
@@ -239,9 +393,10 @@ export default function WeeklyTutorCalendarView({
               </div>
             ))}
           </div>
+          </div>
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 border-t border-border px-1 pt-3 text-[11px] text-muted-foreground">
+      <div className="mt-3 hidden flex-wrap gap-x-4 gap-y-2 border-t border-border px-1 pt-3 text-[11px] text-muted-foreground md:flex">
         <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-primary" /> Booked lesson</span>
         <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-amber-300" /> Pending request</span>
         <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm border border-accent/30 bg-accent/15" /> Available hours</span>

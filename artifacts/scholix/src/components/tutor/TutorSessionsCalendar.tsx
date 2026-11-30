@@ -311,7 +311,7 @@ export default function TutorSessionsCalendar({
         </div>
 
         <aside
-          className={`min-w-0 border-t border-border bg-muted/25 p-4 sm:p-5 ${viewMode === "month" ? "lg:border-l lg:border-t-0" : ""}`}
+          className={`min-w-0 border-t border-border bg-muted/25 p-4 sm:p-5 ${viewMode === "month" ? "lg:border-l lg:border-t-0" : "hidden md:block"}`}
           aria-label="Selected date schedule"
         >
           <div className="mb-4 flex items-start justify-between gap-3">
