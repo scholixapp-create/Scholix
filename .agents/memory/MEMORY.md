@@ -19,3 +19,4 @@
 - [Scholix rollout expectation](scholix-rollout-expectation.md) — user wants Scholix changes rolled into production unless they say otherwise; confirm migration prerequisites before release.
 - [Parent intake completeness](parent-intake-completeness.md) — require a distinct parent contact address, each student's lesson address, and an explicitly chosen signup reason before parent approval.
 - [Scholix batch-booking policy](batch-booking-policy.md) — follow phased booking, tutor-set bulk pricing, payment, cancellation, and parent/student authority rules.
+- [Workspace test resource limits](workspace-test-resource-limits.md) — run Node tests with concurrency 1 when parallel workers hit EAGAIN in this environment.

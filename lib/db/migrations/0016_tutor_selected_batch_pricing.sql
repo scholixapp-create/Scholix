@@ -10,7 +10,7 @@ BEGIN
     RAISE EXCEPTION
       'Migration 0016 requires empty batch proposal and financial snapshot tables; review existing records before applying';
   END IF;
-END
+END;
 $$;
 
 ALTER TABLE public.booking_batch_proposals
