@@ -16,6 +16,15 @@ import { studentsTable } from "./students";
 import { tutorsTable } from "./tutors";
 import { usersTable } from "./users";
 
+export type BatchCommissionTier =
+  | "first_student_free"
+  | "first_session_free"
+  | "standard"
+  | "growth"
+  | "established"
+  | "expert";
+export type BatchBaseCommissionTier = Exclude<BatchCommissionTier, "first_session_free">;
+
 export type BatchProposalLesson = {
   position: number;
   subject: string;
@@ -23,22 +32,27 @@ export type BatchProposalLesson = {
   durationMinutes: number;
   lessonMode: "online" | "in_person";
   location?: string | null;
-  listPriceCents: number;
 };
 
 export type BatchProposalPricing = {
-  subtotalCents: number;
-  discountCents: number;
+  ordinarySubtotalCents: number;
+  parentSavingsCents: number;
   totalCents: number;
-  commissionRateBps: number;
-  discountRateBps: number;
+  normalCommissionRateBps: number;
+  effectiveCommissionRateBps: number;
+  commissionTier: BatchBaseCommissionTier;
+  commissionExempt: boolean;
   tutorEarningsCents: number;
   scholixCommissionCents: number;
   lessons: Array<{
     position: number;
-    listPriceCents: number;
-    discountCents: number;
-    parentPayableCents: number;
+    ordinaryPriceCents: number;
+    bulkPriceCents: number;
+    parentSavingsCents: number;
+    normalCommissionRateBps: number;
+    effectiveCommissionRateBps: number;
+    commissionTier: BatchCommissionTier;
+    commissionExempt: boolean;
     tutorEarningsCents: number;
     scholixCommissionCents: number;
   }>;
@@ -79,7 +93,9 @@ export const bookingBatchProposalsTable = pgTable("booking_batch_proposals", {
   priceBreakdown: jsonb("price_breakdown").$type<BatchProposalPricing>().notNull(),
   totalAmountCents: integer("total_amount_cents").notNull(),
   currency: text("currency").notNull().default("AUD"),
-  commissionRateBps: integer("commission_rate_bps").notNull(),
+  normalCommissionRateBps: integer("commission_rate_bps").notNull(),
+  effectiveCommissionRateBps: integer("effective_commission_rate_bps").notNull(),
+  commissionTier: text("commission_tier").$type<BatchBaseCommissionTier>().notNull(),
   commissionExempt: boolean("commission_exempt").notNull().default(false),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -96,17 +112,46 @@ export const bookingBatchProposalsTable = pgTable("booking_batch_proposals", {
   `),
   check("booking_batch_proposals_price_breakdown_check", sql`
     CASE
-      WHEN jsonb_typeof(${table.priceBreakdown}) = 'object'
+      WHEN jsonb_typeof(${table.schedule}) = 'array'
+        AND jsonb_typeof(${table.priceBreakdown}) = 'object'
         AND jsonb_typeof(${table.priceBreakdown}->'lessons') = 'array'
       THEN jsonb_array_length(${table.priceBreakdown}->'lessons') >= 2
+        AND jsonb_array_length(${table.priceBreakdown}->'lessons') = jsonb_array_length(${table.schedule})
         AND ${table.priceBreakdown}->>'totalCents' = ${table.totalAmountCents}::text
+        AND ${table.priceBreakdown}->>'normalCommissionRateBps' = ${table.normalCommissionRateBps}::text
+        AND ${table.priceBreakdown}->>'effectiveCommissionRateBps' = ${table.effectiveCommissionRateBps}::text
+        AND ${table.priceBreakdown}->>'commissionTier' = ${table.commissionTier}
+        AND ${table.priceBreakdown}->>'commissionExempt' = ${table.commissionExempt}::text
+        AND CASE
+          WHEN ${table.priceBreakdown}->>'ordinarySubtotalCents' ~ '^[0-9]+$'
+            AND ${table.priceBreakdown}->>'parentSavingsCents' ~ '^[0-9]+$'
+            AND ${table.priceBreakdown}->>'tutorEarningsCents' ~ '^[0-9]+$'
+            AND ${table.priceBreakdown}->>'scholixCommissionCents' ~ '^[0-9]+$'
+          THEN (${table.priceBreakdown}->>'ordinarySubtotalCents')::bigint
+              = ${table.totalAmountCents}::bigint + (${table.priceBreakdown}->>'parentSavingsCents')::bigint
+            AND ${table.totalAmountCents}::bigint
+              = (${table.priceBreakdown}->>'tutorEarningsCents')::bigint + (${table.priceBreakdown}->>'scholixCommissionCents')::bigint
+          ELSE false
+        END
       ELSE false
     END
   `),
   check("booking_batch_proposals_total_check", sql`${table.totalAmountCents} >= 0`),
   check("booking_batch_proposals_currency_check", sql`${table.currency} ~ '^[A-Z]{3}$'`),
-  check("booking_batch_proposals_commission_check", sql`${table.commissionRateBps} BETWEEN 0 AND 10000`),
-  check("booking_batch_proposals_exempt_commission_check", sql`NOT ${table.commissionExempt} OR ${table.commissionRateBps} = 0`),
+  check("booking_batch_proposals_commission_check", sql`${table.normalCommissionRateBps} BETWEEN 0 AND 10000`),
+  check("booking_batch_proposals_effective_commission_check", sql`${table.effectiveCommissionRateBps} BETWEEN 0 AND ${table.normalCommissionRateBps}`),
+  check("booking_batch_proposals_commission_tier_check", sql`${table.commissionTier} IN ('first_student_free', 'standard', 'growth', 'established', 'expert')`),
+  check("booking_batch_proposals_exempt_commission_check", sql`NOT ${table.commissionExempt} OR ${table.effectiveCommissionRateBps} = 0`),
+  check("booking_batch_proposals_first_student_free_check", sql`${table.commissionTier} <> 'first_student_free' OR ${table.commissionExempt}`),
+  check("booking_batch_proposals_bulk_commission_check", sql`
+    (${table.commissionExempt} AND ${table.effectiveCommissionRateBps} = 0)
+    OR
+    (NOT ${table.commissionExempt} AND (
+      (jsonb_array_length(${table.schedule}) < 4 AND ${table.effectiveCommissionRateBps} = ${table.normalCommissionRateBps})
+      OR
+      (jsonb_array_length(${table.schedule}) >= 4 AND ${table.effectiveCommissionRateBps} * 2 = ${table.normalCommissionRateBps})
+    ))
+  `),
 ]);
 
 export const bookingBatchEventsTable = pgTable("booking_batch_events", {

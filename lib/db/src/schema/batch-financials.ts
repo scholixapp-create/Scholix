@@ -12,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { BatchCommissionTier } from "./booking-batches";
 import { batchPaymentsTable, bookingBatchProposalsTable, bookingBatchesTable } from "./booking-batches";
 import { sessionsTable } from "./sessions";
 import { tutorsTable } from "./tutors";
@@ -24,10 +25,12 @@ export const sessionFinancialSnapshotsTable = pgTable("session_financial_snapsho
   batchPosition: integer("batch_position").notNull(),
   proposalVersion: integer("proposal_version").notNull(),
   currency: text("currency").notNull().default("AUD"),
-  listPriceCents: integer("list_price_cents").notNull(),
-  discountCents: integer("discount_cents").notNull().default(0),
-  parentPayableCents: integer("parent_payable_cents").notNull(),
-  commissionRateBps: integer("commission_rate_bps").notNull(),
+  ordinaryPriceCents: integer("list_price_cents").notNull(),
+  parentSavingsCents: integer("discount_cents").notNull().default(0),
+  bulkPriceCents: integer("parent_payable_cents").notNull(),
+  normalCommissionRateBps: integer("normal_commission_rate_bps").notNull(),
+  effectiveCommissionRateBps: integer("commission_rate_bps").notNull(),
+  commissionTier: text("commission_tier").$type<BatchCommissionTier>().notNull(),
   commissionExempt: boolean("commission_exempt").notNull().default(false),
   scholixCommissionCents: integer("scholix_commission_cents").notNull(),
   tutorEarningsCents: integer("tutor_earnings_cents").notNull(),
@@ -48,16 +51,19 @@ export const sessionFinancialSnapshotsTable = pgTable("session_financial_snapsho
   check("session_financial_snapshots_position_check", sql`${table.batchPosition} > 0`),
   check("session_financial_snapshots_currency_check", sql`${table.currency} ~ '^[A-Z]{3}$'`),
   check("session_financial_snapshots_amounts_check", sql`
-    ${table.listPriceCents} >= 0
-    AND ${table.discountCents} >= 0
-    AND ${table.parentPayableCents} >= 0
+    ${table.ordinaryPriceCents} >= 0
+    AND ${table.parentSavingsCents} >= 0
+    AND ${table.bulkPriceCents} >= 0
     AND ${table.scholixCommissionCents} >= 0
     AND ${table.tutorEarningsCents} >= 0
-    AND ${table.listPriceCents} = ${table.discountCents} + ${table.parentPayableCents}
-    AND ${table.parentPayableCents} = ${table.scholixCommissionCents} + ${table.tutorEarningsCents}
+    AND ${table.ordinaryPriceCents} = ${table.parentSavingsCents} + ${table.bulkPriceCents}
+    AND ${table.bulkPriceCents} = ${table.scholixCommissionCents} + ${table.tutorEarningsCents}
   `),
-  check("session_financial_snapshots_commission_check", sql`${table.commissionRateBps} BETWEEN 0 AND 10000`),
-  check("session_financial_snapshots_exempt_commission_check", sql`NOT ${table.commissionExempt} OR ${table.commissionRateBps} = 0`),
+  check("session_financial_snapshots_normal_commission_check", sql`${table.normalCommissionRateBps} BETWEEN 0 AND 10000`),
+  check("session_financial_snapshots_commission_check", sql`${table.effectiveCommissionRateBps} BETWEEN 0 AND ${table.normalCommissionRateBps}`),
+  check("session_financial_snapshots_commission_tier_check", sql`${table.commissionTier} IN ('first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert')`),
+  check("session_financial_snapshots_exempt_commission_check", sql`NOT ${table.commissionExempt} OR ${table.effectiveCommissionRateBps} = 0`),
+  check("session_financial_snapshots_free_tier_check", sql`${table.commissionTier} NOT IN ('first_student_free', 'first_session_free') OR ${table.commissionExempt}`),
 ]);
 
 // Signed amounts make balances reconstructable by summing immutable ledger entries.
