@@ -9,6 +9,7 @@ export const tutorsTable = pgTable("tutors", {
   bio: text("bio"),
   subjects: text("subjects").array().notNull().default([]),
   hourlyRate: real("hourly_rate").notNull().default(65),
+  bulkHourlyRateCents: integer("bulk_hourly_rate_cents"),
   isApproved: boolean("is_approved").notNull().default(false),
   verificationStatus: text("verification_status").notNull().default("pending"),
   wwccNumber: text("wwcc_number"),

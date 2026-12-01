@@ -65,6 +65,7 @@ export const bookingBatchesTable = pgTable("booking_batches", {
   tutorId: integer("tutor_id").notNull().references(() => tutorsTable.id, { onDelete: "restrict" }),
   createdByUserId: integer("created_by_user_id").notNull(),
   createdByRole: text("created_by_role").notNull(),
+  idempotencyKey: text("idempotency_key").unique(),
   status: text("status").notNull().default("negotiating"),
   activeProposalVersion: integer("active_proposal_version"),
   currency: text("currency").notNull().default("AUD"),

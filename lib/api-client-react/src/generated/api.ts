@@ -39,6 +39,8 @@ import type {
   AuthResponse,
   AvailabilitySlot,
   AvailableSlotsResponse,
+  BookingBatch,
+  BookingBatchInput,
   CreateSessionBody,
   CreateSessionReviewBody,
   CreateStudentBody,
@@ -81,6 +83,8 @@ import type {
   SuccessResponse,
   TutorAvailabilityOverride,
   TutorAvailabilityOverrideInput,
+  TutorBulkPricing,
+  TutorBulkPricingInput,
   TutorCalendarFeed,
   TutorCommissionWaiver,
   TutorCommissionWaiverUpdate,
@@ -3611,6 +3615,285 @@ export const useCreateTutorLessonOffer = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateTutorLessonOfferMutationOptions(options), queryClient);
+    }
+
+export const getSetTutorBulkPricingUrl = (tutorId: number,) => {
+
+
+
+
+  return `/api/tutors/${tutorId}/bulk-pricing`
+}
+
+/**
+ * @summary Set or clear the tutor's bulk hourly price
+ */
+export const setTutorBulkPricing = async (tutorId: number,
+    tutorBulkPricingInput: TutorBulkPricingInput, options?: Parameters<typeof customFetch>[1]): Promise<TutorBulkPricing> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TutorBulkPricing>(getSetTutorBulkPricingUrl(tutorId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(tutorBulkPricingInput)
+  }
+);}
+
+
+
+
+
+export const getSetTutorBulkPricingMutationKey = () => ['setTutorBulkPricing'] as const;
+
+export const getSetTutorBulkPricingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setTutorBulkPricing>>, TError,SetTutorBulkPricingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setTutorBulkPricing>>, TError,SetTutorBulkPricingMutationVariables, TContext> => {
+
+const mutationKey = getSetTutorBulkPricingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setTutorBulkPricing>>, SetTutorBulkPricingMutationVariables> = (props) => {
+          const {tutorId,data} = props ?? {};
+
+          return  setTutorBulkPricing(tutorId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetTutorBulkPricingMutationResult = NonNullable<Awaited<ReturnType<typeof setTutorBulkPricing>>>
+    export type SetTutorBulkPricingMutationBody = BodyType<TutorBulkPricingInput>
+    export type SetTutorBulkPricingMutationError = ErrorType<void>
+    export type SetTutorBulkPricingMutationVariables = {tutorId: number;data: BodyType<TutorBulkPricingInput>}
+
+    /**
+ * @summary Set or clear the tutor's bulk hourly price
+ */
+export const useSetTutorBulkPricing = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setTutorBulkPricing>>, TError,SetTutorBulkPricingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setTutorBulkPricing>>,
+        TError,
+        SetTutorBulkPricingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetTutorBulkPricingMutationOptions(options), queryClient);
+    }
+
+export const getListBookingBatchesUrl = () => {
+
+
+
+
+  return `/api/booking-batches`
+}
+
+/**
+ * @summary List batch requests and offers for the authenticated account
+ */
+export const listBookingBatches = async ( options?: Parameters<typeof customFetch>[1]): Promise<BookingBatch[]> => {
+
+  return customFetch<BookingBatch[]>(getListBookingBatchesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBookingBatchesQueryKey = () => {
+    return [
+    `/api/booking-batches`
+    ] as const;
+    }
+
+
+export const getListBookingBatchesQueryOptions = <TData = Awaited<ReturnType<typeof listBookingBatches>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatches>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBookingBatchesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBookingBatches>>> = ({ signal }) => listBookingBatches({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBookingBatches>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBookingBatchesQueryResult = NonNullable<Awaited<ReturnType<typeof listBookingBatches>>>
+export type ListBookingBatchesQueryError = ErrorType<void>
+
+
+export function useListBookingBatches<TData = Awaited<ReturnType<typeof listBookingBatches>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBookingBatches>>,
+          TError,
+          Awaited<ReturnType<typeof listBookingBatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBookingBatches<TData = Awaited<ReturnType<typeof listBookingBatches>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBookingBatches>>,
+          TError,
+          Awaited<ReturnType<typeof listBookingBatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBookingBatches<TData = Awaited<ReturnType<typeof listBookingBatches>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatches>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List batch requests and offers for the authenticated account
+ */
+
+export function useListBookingBatches<TData = Awaited<ReturnType<typeof listBookingBatches>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatches>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBookingBatchesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateBookingBatchUrl = () => {
+
+
+
+
+  return `/api/booking-batches`
+}
+
+/**
+ * Parent requests create a simulated authorization; tutor offers do not. Both reserve every lesson slot atomically until expiry.
+ * @summary Create a parent batch request or tutor batch offer
+ */
+export const createBookingBatch = async (bookingBatchInput: BookingBatchInput, options?: Parameters<typeof customFetch>[1]): Promise<BookingBatch> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BookingBatch>(getCreateBookingBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bookingBatchInput)
+  }
+);}
+
+
+
+
+
+export const getCreateBookingBatchMutationKey = () => ['createBookingBatch'] as const;
+
+export const getCreateBookingBatchMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBookingBatch>>, TError,CreateBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBookingBatch>>, TError,CreateBookingBatchMutationVariables, TContext> => {
+
+const mutationKey = getCreateBookingBatchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBookingBatch>>, CreateBookingBatchMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createBookingBatch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBookingBatchMutationResult = NonNullable<Awaited<ReturnType<typeof createBookingBatch>>>
+    export type CreateBookingBatchMutationBody = BodyType<BookingBatchInput>
+    export type CreateBookingBatchMutationError = ErrorType<void>
+    export type CreateBookingBatchMutationVariables = {data: BodyType<BookingBatchInput>}
+
+    /**
+ * @summary Create a parent batch request or tutor batch offer
+ */
+export const useCreateBookingBatch = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBookingBatch>>, TError,CreateBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createBookingBatch>>,
+        TError,
+        CreateBookingBatchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateBookingBatchMutationOptions(options), queryClient);
     }
 
 export const getGetTutorAvailableSlotsUrl = (tutorId: number,

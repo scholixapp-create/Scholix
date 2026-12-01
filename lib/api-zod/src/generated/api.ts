@@ -557,6 +557,7 @@ export const ListTutorsResponseItem = zod.object({
   "bio": zod.string().nullish(),
   "subjects": zod.array(zod.string()),
   "hourlyRate": zod.number(),
+  "bulkHourlyRate": zod.number().nullable().describe('Tutor-selected hourly price used for four-or-more-lesson batches'),
   "isApproved": zod.boolean(),
   "verificationStatus": zod.string(),
   "educationDetails": zod.string().nullish(),
@@ -585,6 +586,7 @@ export const GetTutorResponse = zod.object({
   "bio": zod.string().nullish(),
   "subjects": zod.array(zod.string()),
   "hourlyRate": zod.number(),
+  "bulkHourlyRate": zod.number().nullable().describe('Tutor-selected hourly price used for four-or-more-lesson batches'),
   "isApproved": zod.boolean(),
   "verificationStatus": zod.string(),
   "educationDetails": zod.string().nullish(),
@@ -621,6 +623,7 @@ export const UpdateTutorProfileResponse = zod.object({
   "bio": zod.string().nullish(),
   "subjects": zod.array(zod.string()),
   "hourlyRate": zod.number(),
+  "bulkHourlyRate": zod.number().nullable().describe('Tutor-selected hourly price used for four-or-more-lesson batches'),
   "isApproved": zod.boolean(),
   "verificationStatus": zod.string(),
   "educationDetails": zod.string().nullish(),
@@ -920,6 +923,7 @@ export const createTutorLessonOfferResponseTravelBufferMinutesMin = 0;
 
 
 export const CreateTutorLessonOfferResponse = zod.object({
+  "batchId": zod.number().int().nullish(),
   "lessonMode": zod.union([zod.literal('online'),zod.literal('in_person'),zod.literal(null)]).nullish(),
   "locationAddress": zod.string().nullish().describe('Only returned to the assigned tutor for an active in-person booking request or scheduled lesson; never returned in student profiles or invoices.'),
   "tutorConfirmedAt": zod.string().nullish(),
@@ -943,6 +947,174 @@ export const CreateTutorLessonOfferResponse = zod.object({
   "parentEmail": zod.string().nullish(),
   "parentPhone": zod.string().nullish().describe('Returned only to the assigned tutor for this session.'),
   "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Set or clear the tutor's bulk hourly price
+ */
+
+
+
+export const SetTutorBulkPricingParams = zod.object({
+  "tutorId": zod.coerce.number().int().min(1)
+})
+
+export const setTutorBulkPricingBodyBulkHourlyRateMin = 0.01;
+export const setTutorBulkPricingBodyBulkHourlyRateMax = 10000;
+
+
+
+export const SetTutorBulkPricingBody = zod.object({
+  "bulkHourlyRate": zod.number().min(setTutorBulkPricingBodyBulkHourlyRateMin).max(setTutorBulkPricingBodyBulkHourlyRateMax).nullable()
+})
+
+export const SetTutorBulkPricingResponse = zod.object({
+  "bulkHourlyRate": zod.number().nullable()
+})
+
+
+/**
+ * @summary List batch requests and offers for the authenticated account
+ */
+
+
+
+export const ListBookingBatchesResponseItem = zod.object({
+  "id": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "studentId": zod.number().int(),
+  "tutorId": zod.number().int(),
+  "createdByRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['negotiating', 'confirmed', 'declined', 'withdrawn', 'expired', 'cancelled']),
+  "activeProposalVersion": zod.number().int(),
+  "currency": zod.string(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "paymentStatus": zod.string().nullable(),
+  "proposal": zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string()
+})
+})
+export const ListBookingBatchesResponse = zod.array(ListBookingBatchesResponseItem)
+
+
+/**
+ * Parent requests create a simulated authorization; tutor offers do not. Both reserve every lesson slot atomically until expiry.
+ * @summary Create a parent batch request or tutor batch offer
+ */
+
+
+export const createBookingBatchBodyIdempotencyKeyMin = 16;
+export const createBookingBatchBodyIdempotencyKeyMax = 128;
+
+export const createBookingBatchBodyLessonsItemSubjectMax = 200;
+
+export const createBookingBatchBodyLessonsMin = 2;
+export const createBookingBatchBodyLessonsMax = 20;
+
+
+
+export const CreateBookingBatchBody = zod.object({
+  "tutorId": zod.number().int().min(1).nullish(),
+  "studentId": zod.number().int().min(1),
+  "idempotencyKey": zod.string().min(createBookingBatchBodyIdempotencyKeyMin).max(createBookingBatchBodyIdempotencyKeyMax),
+  "lessons": zod.array(zod.object({
+  "subject": zod.string().min(1).max(createBookingBatchBodyLessonsItemSubjectMax),
+  "scheduledAt": zod.string().describe('ISO date-time with explicit timezone'),
+  "durationMinutes": zod.union([zod.literal(30),zod.literal(45),zod.literal(60),zod.literal(90)]),
+  "lessonMode": zod.enum(['online', 'in_person'])
+})).min(createBookingBatchBodyLessonsMin).max(createBookingBatchBodyLessonsMax)
+})
+
+
+
+
+export const CreateBookingBatchResponse = zod.object({
+  "id": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "studentId": zod.number().int(),
+  "tutorId": zod.number().int(),
+  "createdByRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['negotiating', 'confirmed', 'declined', 'withdrawn', 'expired', 'cancelled']),
+  "activeProposalVersion": zod.number().int(),
+  "currency": zod.string(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "paymentStatus": zod.string().nullable(),
+  "proposal": zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string()
+})
 })
 
 
@@ -1316,6 +1488,7 @@ export const listSessionsResponseTravelBufferMinutesMin = 0;
 
 
 export const ListSessionsResponseItem = zod.object({
+  "batchId": zod.number().int().nullish(),
   "lessonMode": zod.union([zod.literal('online'),zod.literal('in_person'),zod.literal(null)]).nullish(),
   "locationAddress": zod.string().nullish().describe('Only returned to the assigned tutor for an active in-person booking request or scheduled lesson; never returned in student profiles or invoices.'),
   "tutorConfirmedAt": zod.string().nullish(),
@@ -1361,6 +1534,7 @@ export const createSessionResponseTravelBufferMinutesMin = 0;
 
 
 export const CreateSessionResponse = zod.object({
+  "batchId": zod.number().int().nullish(),
   "lessonMode": zod.union([zod.literal('online'),zod.literal('in_person'),zod.literal(null)]).nullish(),
   "locationAddress": zod.string().nullish().describe('Only returned to the assigned tutor for an active in-person booking request or scheduled lesson; never returned in student profiles or invoices.'),
   "tutorConfirmedAt": zod.string().nullish(),
@@ -1399,6 +1573,7 @@ export const getSessionResponseTravelBufferMinutesMin = 0;
 
 
 export const GetSessionResponse = zod.object({
+  "batchId": zod.number().int().nullish(),
   "lessonMode": zod.union([zod.literal('online'),zod.literal('in_person'),zod.literal(null)]).nullish(),
   "locationAddress": zod.string().nullish().describe('Only returned to the assigned tutor for an active in-person booking request or scheduled lesson; never returned in student profiles or invoices.'),
   "tutorConfirmedAt": zod.string().nullish(),
@@ -1438,6 +1613,7 @@ export const completeSessionResponseSessionTravelBufferMinutesMin = 0;
 
 export const CompleteSessionResponse = zod.object({
   "session": zod.object({
+  "batchId": zod.number().int().nullish(),
   "lessonMode": zod.union([zod.literal('online'),zod.literal('in_person'),zod.literal(null)]).nullish(),
   "locationAddress": zod.string().nullish().describe('Only returned to the assigned tutor for an active in-person booking request or scheduled lesson; never returned in student profiles or invoices.'),
   "tutorConfirmedAt": zod.string().nullish(),
@@ -1502,6 +1678,7 @@ export const decideSessionRequestResponseTravelBufferMinutesMin = 0;
 
 
 export const DecideSessionRequestResponse = zod.object({
+  "batchId": zod.number().int().nullish(),
   "lessonMode": zod.union([zod.literal('online'),zod.literal('in_person'),zod.literal(null)]).nullish(),
   "locationAddress": zod.string().nullish().describe('Only returned to the assigned tutor for an active in-person booking request or scheduled lesson; never returned in student profiles or invoices.'),
   "tutorConfirmedAt": zod.string().nullish(),
@@ -1540,6 +1717,7 @@ export const cancelSessionResponseTravelBufferMinutesMin = 0;
 
 
 export const CancelSessionResponse = zod.object({
+  "batchId": zod.number().int().nullish(),
   "lessonMode": zod.union([zod.literal('online'),zod.literal('in_person'),zod.literal(null)]).nullish(),
   "locationAddress": zod.string().nullish().describe('Only returned to the assigned tutor for an active in-person booking request or scheduled lesson; never returned in student profiles or invoices.'),
   "tutorConfirmedAt": zod.string().nullish(),
@@ -1927,6 +2105,7 @@ export const ApproveTutorResponse = zod.object({
   "bio": zod.string().nullish(),
   "subjects": zod.array(zod.string()),
   "hourlyRate": zod.number(),
+  "bulkHourlyRate": zod.number().nullable().describe('Tutor-selected hourly price used for four-or-more-lesson batches'),
   "isApproved": zod.boolean(),
   "verificationStatus": zod.string(),
   "educationDetails": zod.string().nullish(),

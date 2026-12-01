@@ -19,6 +19,8 @@ tags:
     description: Student operations
   - name: sessions
     description: Session operations
+  - name: booking-batches
+    description: Batch booking requests and offers
   - name: payments
     description: Payment operations
   - name: admin
@@ -814,6 +816,71 @@ paths:
         "403": { description: Tutor owner or active approved parent required }
         "404": { description: Tutor or student not found }
         "409": { description: Time is already reserved or conflicts with an existing booking }
+
+  /tutors/{tutorId}/bulk-pricing:
+    put:
+      operationId: setTutorBulkPricing
+      security: [{ bearerAuth: [] }]
+      tags: [tutors]
+      summary: Set or clear the tutor's bulk hourly price
+      parameters:
+        - name: tutorId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TutorBulkPricingInput" }
+      responses:
+        "200":
+          description: Saved bulk pricing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TutorBulkPricing" }
+        "400": { description: Invalid bulk pricing }
+        "401": { description: Authentication required }
+        "403": { description: Only the owning tutor can edit bulk pricing }
+
+  /booking-batches:
+    get:
+      operationId: listBookingBatches
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: List batch requests and offers for the authenticated account
+      responses:
+        "200":
+          description: Batch requests visible to the authenticated parent or tutor
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BookingBatch" }
+        "401": { description: Authentication required }
+        "403": { description: "Only parents, tutors, and admins can view batches" }
+    post:
+      operationId: createBookingBatch
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Create a parent batch request or tutor batch offer
+      description: Parent requests create a simulated authorization; tutor offers do not. Both reserve every lesson slot atomically until expiry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookingBatchInput" }
+      responses:
+        "201":
+          description: Batch created and all lesson slots reserved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingBatch" }
+        "400": { description: "Invalid schedule, lesson, or idempotency key" }
+        "401": { description: Authentication required }
+        "403": { description: The authenticated user cannot create this batch }
+        "404": { description: "Tutor, student, or linked relationship not found" }
+        "409": { description: The entire batch could not be reserved or priced }
 
   /tutors/{tutorId}/available-slots:
     get:
@@ -2103,6 +2170,9 @@ components:
             type: string
         hourlyRate:
           type: number
+        bulkHourlyRate:
+          type: ["number", "null"]
+          description: "Tutor-selected hourly price used for four-or-more-lesson batches"
         isApproved:
           type: boolean
         verificationStatus:
@@ -2127,7 +2197,21 @@ components:
           description: "Buffer time in minutes the tutor requires between travel sessions"
         createdAt:
           type: string
-      required: [id, userId, firstName, lastName, email, subjects, hourlyRate, isApproved, verificationStatus, sessionCount, teachingMode, travelBufferMinutes, createdAt]
+      required: [id, userId, firstName, lastName, email, subjects, hourlyRate, bulkHourlyRate, isApproved, verificationStatus, sessionCount, teachingMode, travelBufferMinutes, createdAt]
+
+    TutorBulkPricingInput:
+      type: object
+      additionalProperties: false
+      properties:
+        bulkHourlyRate: { type: ["number", "null"], minimum: 0.01, maximum: 10000 }
+      required: [bulkHourlyRate]
+
+    TutorBulkPricing:
+      type: object
+      additionalProperties: false
+      properties:
+        bulkHourlyRate: { type: ["number", "null"] }
+      required: [bulkHourlyRate]
 
     UpdateTutorProfileBody:
       type: object
@@ -2192,6 +2276,109 @@ components:
         durationMinutes: { type: integer, enum: [30, 45, 60, 90] }
         lessonMode: { type: string, enum: [online, in_person] }
       required: [studentId, subject, scheduledAt, durationMinutes, lessonMode]
+
+    BookingBatchLessonInput:
+      type: object
+      additionalProperties: false
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 200 }
+        scheduledAt: { type: string, description: "ISO date-time with explicit timezone" }
+        durationMinutes: { type: integer, enum: [30, 45, 60, 90] }
+        lessonMode: { type: string, enum: [online, in_person] }
+      required: [subject, scheduledAt, durationMinutes, lessonMode]
+
+    BookingBatchInput:
+      type: object
+      additionalProperties: false
+      properties:
+        tutorId: { type: ["integer", "null"], minimum: 1 }
+        studentId: { type: integer, minimum: 1 }
+        idempotencyKey: { type: string, minLength: 16, maxLength: 128 }
+        lessons:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items: { $ref: "#/components/schemas/BookingBatchLessonInput" }
+      required: [studentId, idempotencyKey, lessons]
+
+    BookingBatchProposalLesson:
+      type: object
+      additionalProperties: false
+      properties:
+        position: { type: integer, minimum: 1 }
+        subject: { type: string }
+        scheduledAt: { type: string }
+        durationMinutes: { type: integer }
+        lessonMode: { type: string, enum: [online, in_person] }
+        location: { type: ["string", "null"] }
+      required: [position, subject, scheduledAt, durationMinutes, lessonMode, location]
+
+    BookingBatchPriceLesson:
+      type: object
+      additionalProperties: false
+      properties:
+        position: { type: integer }
+        ordinaryPriceCents: { type: integer }
+        bulkPriceCents: { type: integer }
+        parentSavingsCents: { type: integer }
+        normalCommissionRateBps: { type: integer }
+        effectiveCommissionRateBps: { type: integer }
+        commissionTier: { type: string, enum: [first_student_free, first_session_free, standard, growth, established, expert] }
+        commissionExempt: { type: boolean }
+        tutorEarningsCents: { type: integer }
+        scholixCommissionCents: { type: integer }
+      required: [position, ordinaryPriceCents, bulkPriceCents, parentSavingsCents, normalCommissionRateBps, effectiveCommissionRateBps, commissionTier, commissionExempt, tutorEarningsCents, scholixCommissionCents]
+
+    BookingBatchPriceBreakdown:
+      type: object
+      additionalProperties: false
+      properties:
+        ordinarySubtotalCents: { type: integer }
+        parentSavingsCents: { type: integer }
+        totalCents: { type: integer }
+        normalCommissionRateBps: { type: integer }
+        effectiveCommissionRateBps: { type: integer }
+        commissionTier: { type: string, enum: [first_student_free, standard, growth, established, expert] }
+        commissionExempt: { type: boolean }
+        tutorEarningsCents: { type: integer }
+        scholixCommissionCents: { type: integer }
+        lessons:
+          type: array
+          items: { $ref: "#/components/schemas/BookingBatchPriceLesson" }
+      required: [ordinarySubtotalCents, parentSavingsCents, totalCents, normalCommissionRateBps, effectiveCommissionRateBps, commissionTier, commissionExempt, tutorEarningsCents, scholixCommissionCents, lessons]
+
+    BookingBatchProposal:
+      type: object
+      additionalProperties: false
+      properties:
+        version: { type: integer }
+        proposerRole: { type: string, enum: [parent, tutor] }
+        schedule:
+          type: array
+          items: { $ref: "#/components/schemas/BookingBatchProposalLesson" }
+        priceBreakdown: { $ref: "#/components/schemas/BookingBatchPriceBreakdown" }
+        totalAmountCents: { type: integer }
+        expiresAt: { type: string }
+        createdAt: { type: string }
+      required: [version, proposerRole, schedule, priceBreakdown, totalAmountCents, expiresAt, createdAt]
+
+    BookingBatch:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        parentUserId: { type: integer }
+        studentId: { type: integer }
+        tutorId: { type: integer }
+        createdByRole: { type: string, enum: [parent, tutor] }
+        status: { type: string, enum: [negotiating, confirmed, declined, withdrawn, expired, cancelled] }
+        activeProposalVersion: { type: integer }
+        currency: { type: string }
+        expiresAt: { type: string }
+        createdAt: { type: string }
+        paymentStatus: { type: ["string", "null"] }
+        proposal: { $ref: "#/components/schemas/BookingBatchProposal" }
+      required: [id, parentUserId, studentId, tutorId, createdByRole, status, activeProposalVersion, currency, expiresAt, createdAt, paymentStatus, proposal]
 
     AvailabilitySlot:
       type: object
@@ -2496,6 +2683,7 @@ components:
     Session:
       type: object
       properties:
+        batchId: { type: ["integer", "null"] }
         lessonMode: { type: [string, "null"], enum: [online, in_person, null] }
         locationAddress: { type: [string, "null"], description: "Only returned to the assigned tutor for an active in-person booking request or scheduled lesson; never returned in student profiles or invoices." }
         tutorConfirmedAt: { type: ["string", "null"] }

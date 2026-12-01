@@ -494,6 +494,11 @@ export interface TutorProfile {
   bio?: string | null;
   subjects: string[];
   hourlyRate: number;
+  /**
+     * Tutor-selected hourly price used for four-or-more-lesson batches
+     * @nullable
+     */
+  bulkHourlyRate: number | null;
   isApproved: boolean;
   verificationStatus: string;
   /** @nullable */
@@ -509,6 +514,20 @@ export interface TutorProfile {
   /** Buffer time in minutes the tutor requires between travel sessions */
   travelBufferMinutes: number;
   createdAt: string;
+}
+
+export interface TutorBulkPricingInput {
+  /**
+     * @minimum 0.01
+     * @maximum 10000
+     * @nullable
+     */
+  bulkHourlyRate: number | null;
+}
+
+export interface TutorBulkPricing {
+  /** @nullable */
+  bulkHourlyRate: number | null;
 }
 
 /**
@@ -598,6 +617,178 @@ export interface TutorLessonOfferInput {
   scheduledAt: string;
   durationMinutes: TutorLessonOfferInputDurationMinutes;
   lessonMode: TutorLessonOfferInputLessonMode;
+}
+
+export type BookingBatchLessonInputDurationMinutes = typeof BookingBatchLessonInputDurationMinutes[keyof typeof BookingBatchLessonInputDurationMinutes];
+
+
+export const BookingBatchLessonInputDurationMinutes = {
+  NUMBER_30: 30,
+  NUMBER_45: 45,
+  NUMBER_60: 60,
+  NUMBER_90: 90,
+} as const;
+
+export type BookingBatchLessonInputLessonMode = typeof BookingBatchLessonInputLessonMode[keyof typeof BookingBatchLessonInputLessonMode];
+
+
+export const BookingBatchLessonInputLessonMode = {
+  online: 'online',
+  in_person: 'in_person',
+} as const;
+
+export interface BookingBatchLessonInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  subject: string;
+  /** ISO date-time with explicit timezone */
+  scheduledAt: string;
+  durationMinutes: BookingBatchLessonInputDurationMinutes;
+  lessonMode: BookingBatchLessonInputLessonMode;
+}
+
+export interface BookingBatchInput {
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  tutorId?: number | null;
+  /** @minimum 1 */
+  studentId: number;
+  /**
+     * @minLength 16
+     * @maxLength 128
+     */
+  idempotencyKey: string;
+  /**
+     * @minItems 2
+     * @maxItems 20
+     */
+  lessons: BookingBatchLessonInput[];
+}
+
+export type BookingBatchProposalLessonLessonMode = typeof BookingBatchProposalLessonLessonMode[keyof typeof BookingBatchProposalLessonLessonMode];
+
+
+export const BookingBatchProposalLessonLessonMode = {
+  online: 'online',
+  in_person: 'in_person',
+} as const;
+
+export interface BookingBatchProposalLesson {
+  /** @minimum 1 */
+  position: number;
+  subject: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  lessonMode: BookingBatchProposalLessonLessonMode;
+  /** @nullable */
+  location: string | null;
+}
+
+export type BookingBatchPriceLessonCommissionTier = typeof BookingBatchPriceLessonCommissionTier[keyof typeof BookingBatchPriceLessonCommissionTier];
+
+
+export const BookingBatchPriceLessonCommissionTier = {
+  first_student_free: 'first_student_free',
+  first_session_free: 'first_session_free',
+  standard: 'standard',
+  growth: 'growth',
+  established: 'established',
+  expert: 'expert',
+} as const;
+
+export interface BookingBatchPriceLesson {
+  position: number;
+  ordinaryPriceCents: number;
+  bulkPriceCents: number;
+  parentSavingsCents: number;
+  normalCommissionRateBps: number;
+  effectiveCommissionRateBps: number;
+  commissionTier: BookingBatchPriceLessonCommissionTier;
+  commissionExempt: boolean;
+  tutorEarningsCents: number;
+  scholixCommissionCents: number;
+}
+
+export type BookingBatchPriceBreakdownCommissionTier = typeof BookingBatchPriceBreakdownCommissionTier[keyof typeof BookingBatchPriceBreakdownCommissionTier];
+
+
+export const BookingBatchPriceBreakdownCommissionTier = {
+  first_student_free: 'first_student_free',
+  standard: 'standard',
+  growth: 'growth',
+  established: 'established',
+  expert: 'expert',
+} as const;
+
+export interface BookingBatchPriceBreakdown {
+  ordinarySubtotalCents: number;
+  parentSavingsCents: number;
+  totalCents: number;
+  normalCommissionRateBps: number;
+  effectiveCommissionRateBps: number;
+  commissionTier: BookingBatchPriceBreakdownCommissionTier;
+  commissionExempt: boolean;
+  tutorEarningsCents: number;
+  scholixCommissionCents: number;
+  lessons: BookingBatchPriceLesson[];
+}
+
+export type BookingBatchProposalProposerRole = typeof BookingBatchProposalProposerRole[keyof typeof BookingBatchProposalProposerRole];
+
+
+export const BookingBatchProposalProposerRole = {
+  parent: 'parent',
+  tutor: 'tutor',
+} as const;
+
+export interface BookingBatchProposal {
+  version: number;
+  proposerRole: BookingBatchProposalProposerRole;
+  schedule: BookingBatchProposalLesson[];
+  priceBreakdown: BookingBatchPriceBreakdown;
+  totalAmountCents: number;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export type BookingBatchCreatedByRole = typeof BookingBatchCreatedByRole[keyof typeof BookingBatchCreatedByRole];
+
+
+export const BookingBatchCreatedByRole = {
+  parent: 'parent',
+  tutor: 'tutor',
+} as const;
+
+export type BookingBatchStatus = typeof BookingBatchStatus[keyof typeof BookingBatchStatus];
+
+
+export const BookingBatchStatus = {
+  negotiating: 'negotiating',
+  confirmed: 'confirmed',
+  declined: 'declined',
+  withdrawn: 'withdrawn',
+  expired: 'expired',
+  cancelled: 'cancelled',
+} as const;
+
+export interface BookingBatch {
+  id: number;
+  parentUserId: number;
+  studentId: number;
+  tutorId: number;
+  createdByRole: BookingBatchCreatedByRole;
+  status: BookingBatchStatus;
+  activeProposalVersion: number;
+  currency: string;
+  expiresAt: string;
+  createdAt: string;
+  /** @nullable */
+  paymentStatus: string | null;
+  proposal: BookingBatchProposal;
 }
 
 /**
@@ -933,6 +1124,8 @@ export const SessionStatus = {
 } as const;
 
 export interface Session {
+  /** @nullable */
+  batchId?: number | null;
   /** @nullable */
   lessonMode?: SessionLessonMode;
   /**

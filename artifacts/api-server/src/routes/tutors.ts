@@ -1,7 +1,7 @@
 import { Router, type Response } from "express";
 import { db, tutorsTable, usersTable, availabilityTable, tutorAvailabilityOverridesTable, tutorUnavailablePeriodsTable, studentsTable, sessionsTable, invoicesTable, tutorComplianceTable, tutorRelationshipsTable } from "@workspace/db";
 import { eq, inArray, and, isNotNull, isNull, lte, gte, asc, desc, sql } from "drizzle-orm";
-import { UpdateTutorProfileBody, SetTutorAvailabilityBody, CreateTutorUnavailablePeriodBody, CreateTutorLessonOfferBody, GetTutorCalendarFeedResponse, EnableTutorCalendarFeedResponse, GetTutorParentProfileParams, GetTutorParentProfileResponse, GetTutorAvailabilityOverridesParams, GetTutorAvailabilityOverridesResponse, UpsertTutorAvailabilityOverrideParams, UpsertTutorAvailabilityOverrideBody, UpsertTutorAvailabilityOverrideResponse, DeleteTutorAvailabilityOverrideParams } from "@workspace/api-zod";
+import { UpdateTutorProfileBody, SetTutorAvailabilityBody, CreateTutorUnavailablePeriodBody, CreateTutorLessonOfferBody, SetTutorBulkPricingBody, SetTutorBulkPricingResponse, GetTutorCalendarFeedResponse, EnableTutorCalendarFeedResponse, GetTutorParentProfileParams, GetTutorParentProfileResponse, GetTutorAvailabilityOverridesParams, GetTutorAvailabilityOverridesResponse, UpsertTutorAvailabilityOverrideParams, UpsertTutorAvailabilityOverrideBody, UpsertTutorAvailabilityOverrideResponse, DeleteTutorAvailabilityOverrideParams } from "@workspace/api-zod";
 import { requireAuth, getUserIdFromBearer, type AuthRequest } from "../lib/authMiddleware";
 import { tutorSlots } from "../lib/schedulingStore";
 import { BookingError, isFutureBookingStart, localDate, localTime, validDate, type LessonMode } from "../lib/scheduling";
@@ -51,6 +51,7 @@ function tutorToJson(
     bio: tutor.bio ?? null,
     subjects: tutor.subjects ?? [],
     hourlyRate: tutor.hourlyRate,
+    bulkHourlyRate: tutor.bulkHourlyRateCents === null ? null : tutor.bulkHourlyRateCents / 100,
     isApproved: tutor.isApproved,
     verificationStatus: tutor.verificationStatus ?? "pending",
     educationDetails: (tutor as Record<string, unknown>).educationDetails as string | null ?? null,
@@ -126,6 +127,35 @@ router.get("/tutors/:tutorId", async (req, res) => {
   }
   const count = await getSessionCount(tutorId);
   res.json(tutorToJson(row.tutors, row.users, count));
+});
+
+router.put("/tutors/:tutorId/bulk-pricing", requireAuth, async (req, res): Promise<void> => {
+  const tutorId = Number(req.params.tutorId);
+  const actor = (req as AuthRequest).user;
+  if (!Number.isSafeInteger(tutorId) || tutorId <= 0) {
+    res.status(400).json({ error: "Invalid tutor ID" }); return;
+  }
+  if (actor.role !== "tutor") {
+    res.status(403).json({ error: "Only a tutor can update their bulk pricing" }); return;
+  }
+  const parsed = SetTutorBulkPricingBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Enter a valid bulk hourly rate or clear the rate" }); return;
+  }
+  const [tutor] = await db.select({ id: tutorsTable.id, hourlyRate: tutorsTable.hourlyRate })
+    .from(tutorsTable).where(and(eq(tutorsTable.id, tutorId), eq(tutorsTable.userId, actor.id))).limit(1);
+  if (!tutor) {
+    res.status(403).json({ error: "Only the owning tutor can update bulk pricing" }); return;
+  }
+  const rate = parsed.data.bulkHourlyRate;
+  if (rate !== null && rate >= tutor.hourlyRate) {
+    res.status(400).json({ error: "Bulk hourly rate must be lower than your ordinary hourly rate" }); return;
+  }
+  const bulkHourlyRateCents = rate === null ? null : Math.round(rate * 100);
+  await db.update(tutorsTable).set({ bulkHourlyRateCents }).where(eq(tutorsTable.id, tutorId));
+  res.json(SetTutorBulkPricingResponse.parse({
+    bulkHourlyRate: bulkHourlyRateCents === null ? null : bulkHourlyRateCents / 100,
+  }));
 });
 
 router.put("/tutors/:tutorId/profile", async (req, res) => {
