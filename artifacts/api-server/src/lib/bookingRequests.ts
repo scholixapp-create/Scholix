@@ -1,5 +1,5 @@
 import { db, sessionsTable, tutorsTable, studentsTable, paymentsTable } from "@workspace/db";
-import { and, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte } from "drizzle-orm";
 import { lockBookableStudent } from "./accountRemoval";
 import { lockBookableTutor } from "./bookableTutor";
 import { canActOnSession, canBookForStudent } from "./sessionAccess";
@@ -7,6 +7,7 @@ import { authorizeBeta, captureBeta, releaseBeta } from "./betaPayments";
 import { notifyBookingState } from "./bookingNotifications";
 import { BookingError } from "./scheduling";
 import { logger } from "./logger";
+import { expireBookingBatches } from "./batchBooking";
 
 type Actor = Parameters<typeof canActOnSession>[0];
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -35,7 +36,11 @@ async function notifySafely(session: typeof sessionsTable.$inferSelect,
 export async function expireBookingRequests(now = new Date()) {
   const expired = await db.transaction(async (tx) => {
     const rows = await tx.update(sessionsTable).set({ status: "cancelled", cancellationReason: "expired" })
-      .where(and(inArray(sessionsTable.status, ["pending_payment", "pending_confirmation"]), lte(sessionsTable.requestExpiresAt, now)))
+      .where(and(
+        isNull(sessionsTable.batchId),
+        inArray(sessionsTable.status, ["pending_payment", "pending_confirmation"]),
+        lte(sessionsTable.requestExpiresAt, now),
+      ))
       .returning();
     const ids = rows.map((s) => s.id);
     await releaseBeta(tx, ids);
@@ -47,12 +52,13 @@ export async function expireBookingRequests(now = new Date()) {
   for (const session of expired.rows.filter((s) => expired.submitted.has(s.id))) {
     await notifySafely(session, "expired");
   }
-  return expired.rows.length;
+  return expired.rows.length + await expireBookingBatches(now);
 }
 
 export async function authorizeBooking(sessionId: number, actor: Actor) {
   await expireBookingRequests();
   const initial = await getSession(sessionId);
+  if (initial.batchId) throw new BookingError("Batch lessons can only be managed together; single-session payment is disabled in this phase", 409);
   const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, initial.studentId));
   if (!student || !canBookForStudent(actor, student.parentId)) throw new BookingError("Only the owning approved parent can submit this request", 403);
   const result = await db.transaction(async (tx) => {
@@ -95,6 +101,7 @@ export async function authorizeBooking(sessionId: number, actor: Actor) {
 export async function decideBooking(sessionId: number, actor: Actor, decision: "accept" | "decline") {
   await expireBookingRequests();
   const initial = await getSession(sessionId);
+  if (initial.batchId) throw new BookingError("Batch lessons can only be decided together; individual accept or decline is disabled in this phase", 409);
   const [tutor] = await db.select().from(tutorsTable).where(eq(tutorsTable.id, initial.tutorId));
   if (actor.role !== "tutor" || tutor?.userId !== actor.id) throw new BookingError("Only the owning tutor can accept or decline this request", 403);
   const result = await db.transaction(async (tx) => {
@@ -122,6 +129,7 @@ export async function decideBooking(sessionId: number, actor: Actor, decision: "
 export async function cancelBooking(sessionId: number, actor: Actor) {
   await expireBookingRequests();
   const initial = await getSession(sessionId);
+  if (initial.batchId) throw new BookingError("Batch lessons can only be cancelled together; individual cancellation is disabled in this phase", 409);
   const [tutor] = await db.select().from(tutorsTable).where(eq(tutorsTable.id, initial.tutorId));
   const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, initial.studentId));
   if (!tutor || !student || !canActOnSession(actor, { tutorUserId: tutor.userId, parentId: student.parentId }, "cancel")) {

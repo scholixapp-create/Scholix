@@ -23,8 +23,7 @@ ALTER TABLE public.booking_batches
   ADD COLUMN IF NOT EXISTS "idempotency_key" text;
 
 CREATE UNIQUE INDEX IF NOT EXISTS "booking_batches_idempotency_key_uidx"
-  ON public.booking_batches ("idempotency_key")
-  WHERE "idempotency_key" IS NOT NULL;
+  ON public.booking_batches ("idempotency_key");
 
 COMMENT ON COLUMN public.tutors.bulk_hourly_rate_cents IS
   'Tutor-selected hourly rate for batches of four or more lessons, stored in cents. Each lesson must save at least $5.';

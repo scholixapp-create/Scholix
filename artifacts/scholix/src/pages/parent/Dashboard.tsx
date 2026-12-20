@@ -9,6 +9,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import SessionReviewDialog from "@/components/SessionReviewDialog";
 import StatusBadge from "@/components/StatusBadge";
+import { BookingBatchList } from "@/components/booking/BookingBatchPanel";
 import { Calendar, GraduationCap, Bell, ChevronRight, Star, AlertCircle, Hourglass, XCircle } from "lucide-react";
 import { format, parseISO } from "date-fns";
 
@@ -47,13 +48,13 @@ export default function ParentDashboard() {
 
   const requests = useMemo(
     () => (sessions.data ?? [])
-      .filter((s) => s.status === "pending_confirmation" || s.status === "pending_payment")
+      .filter((s) => !s.batchId && (s.status === "pending_confirmation" || s.status === "pending_payment"))
       .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()),
     [sessions.data],
   );
   const recentUpdates = useMemo(
     () => (sessions.data ?? [])
-      .filter((s) => s.status === "cancelled")
+      .filter((s) => !s.batchId && s.status === "cancelled")
       .sort((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime())
       .slice(0, 4),
     [sessions.data],
@@ -86,7 +87,7 @@ export default function ParentDashboard() {
   };
 
   const upcoming = sessions.data
-    ?.filter((s) => s.status === "scheduled")
+    ?.filter((s) => !s.batchId && s.status === "scheduled")
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
     .slice(0, 5) ?? [];
 
@@ -182,6 +183,14 @@ export default function ParentDashboard() {
           </div>
         </div>
       </Link>
+
+      <section className="mb-6" data-testid="section-parent-batches">
+        <div className="mb-3">
+          <h2 className="text-sm font-semibold text-foreground">Batch requests and offers</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">Review complete multi-lesson schedules and simulated payment status.</p>
+        </div>
+        <BookingBatchList mode="parent" />
+      </section>
 
       {/* Booking requests */}
       {requests.length > 0 && (

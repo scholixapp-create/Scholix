@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PROGRESS_NOTE_HEADINGS, parseGuidedProgressNotes, serializeGuidedProgressNotes, type GuidedProgressNotes } from "@/lib/guidedProgressNotes";
 import { SessionModeLocation, SessionParentContact, SessionStudentLink } from "@/components/tutor/SessionContext";
 import TutorSessionsCalendar from "@/components/tutor/TutorSessionsCalendar";
+import { BookingBatchComposer, BookingBatchList } from "@/components/booking/BookingBatchPanel";
 
 function getToken() { return localStorage.getItem("scholix_token") ?? ""; }
 
@@ -410,10 +411,10 @@ export default function TutorSessions() {
   const [offerError, setOfferError] = useState("");
 
   const requests = (sessions.data ?? [])
-    .filter((s) => s.status === "pending_confirmation")
+    .filter((s) => !s.batchId && s.status === "pending_confirmation")
     .sort((a, b) => new Date(a.requestExpiresAt ?? a.scheduledAt).getTime() - new Date(b.requestExpiresAt ?? b.scheduledAt).getTime());
   const tutorOffers = (offerSessions.data ?? [])
-    .filter((s) => !!s.tutorConfirmedAt && !!s.requestExpiresAt && Date.parse(s.requestExpiresAt) > Date.now())
+    .filter((s) => !s.batchId && !!s.tutorConfirmedAt && !!s.requestExpiresAt && Date.parse(s.requestExpiresAt) > Date.now())
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
 
   const handleDecide = (sessionId: number, d: "accept" | "decline") => {
@@ -434,7 +435,7 @@ export default function TutorSessions() {
   };
 
   const filtered = sessions.data
-    ?.filter((s) => s.status !== "pending_confirmation" && s.status !== "pending_payment")
+    ?.filter((s) => !s.batchId && s.status !== "pending_confirmation" && s.status !== "pending_payment")
     .filter((s) => filter === "all" || s.status === filter)
     .sort((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime()) ?? [];
 
@@ -494,6 +495,25 @@ export default function TutorSessions() {
         <h1 className="text-xl font-bold text-foreground">My Sessions</h1>
         <p className="text-sm text-muted-foreground mt-0.5">{sessions.data?.length ?? 0} total sessions</p>
       </div>
+
+      <section className="max-w-2xl mx-auto mb-8 space-y-4" data-testid="section-tutor-batches">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Batch requests and offers</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">See full schedules, expiry and simulated authorization. No batch decision or negotiation is available in Phase 2.</p>
+        </div>
+        {tutorId && tutorProfile && (
+          <BookingBatchComposer
+            mode="tutor"
+            tutorId={tutorId}
+            hourlyRate={tutorProfile.hourlyRate}
+            bulkHourlyRate={tutorProfile.bulkHourlyRate ?? null}
+            allowedDurations={tutorProfile.sessionDurations?.length ? tutorProfile.sessionDurations : [60, 90]}
+            teachingMode={tutorProfile.teachingMode === "online" || tutorProfile.teachingMode === "in_person" ? tutorProfile.teachingMode : "both"}
+            tutorName={`${tutorProfile.firstName} ${tutorProfile.lastName}`}
+          />
+        )}
+        <BookingBatchList mode="tutor" />
+      </section>
 
       <TutorSessionsCalendar
         tutorId={tutorId}

@@ -18,6 +18,7 @@ import {
 } from "date-fns";
 import { VICTORIAN_SUBJECTS } from "@/lib/subjects";
 import StatusBadge from "@/components/StatusBadge";
+import { BookingBatchComposer } from "@/components/booking/BookingBatchPanel";
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -86,6 +87,7 @@ export default function BookSession() {
   const [chosenMode, setChosenMode] = useState<"online" | "in_person" | "">("");
   const [conflictNotice, setConflictNotice] = useState("");
   const [error, setError] = useState("");
+  const [showBatchForm, setShowBatchForm] = useState(false);
 
   // Compute available day-of-week numbers from tutor's availability windows
   const availableDows = useMemo(() => {
@@ -142,6 +144,30 @@ export default function BookSession() {
   const otherSubjects = VICTORIAN_SUBJECTS.filter((s) => !tutorSubjects.includes(s));
   const selectedStudent = myStudents.find((s) => s.id === selectedStudentId);
   const missingInPersonAddress = lessonMode === "in_person" && !selectedStudent?.address?.trim();
+
+  if (showBatchForm && tutor.data) {
+    return (
+      <div className="p-4 md:p-6 max-w-xl mx-auto space-y-4">
+        <button
+          type="button"
+          onClick={() => setShowBatchForm(false)}
+          className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft size={16} /> Back to single lesson booking
+        </button>
+        <BookingBatchComposer
+          mode="parent"
+          tutorId={tutorId}
+          hourlyRate={tutor.data.hourlyRate}
+          bulkHourlyRate={tutor.data.bulkHourlyRate ?? null}
+          allowedDurations={allowedDurations}
+          teachingMode={tutor.data.teachingMode === "online" || tutor.data.teachingMode === "in_person" ? tutor.data.teachingMode : "both"}
+          fixedMode={fixedMode}
+          tutorName={`${tutor.data.firstName} ${tutor.data.lastName}`}
+        />
+      </div>
+    );
+  }
 
   const totalAmount = tutor.data
     ? (tutor.data.hourlyRate * (selectedDuration || 60)) / 60
@@ -748,6 +774,20 @@ export default function BookSession() {
       </div>
 
       <TutorCard />
+
+      <button
+        type="button"
+        onClick={() => setShowBatchForm(true)}
+        disabled={!tutor.data}
+        className="mb-4 flex w-full items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-left hover:border-primary transition-colors disabled:opacity-50"
+        data-testid="button-request-batch"
+      >
+        <span>
+          <span className="block text-sm font-semibold text-foreground">Request several lessons</span>
+          <span className="block text-xs text-muted-foreground mt-0.5">Reserve at least two dates together; bulk pricing starts at four.</span>
+        </span>
+        <Calendar size={17} className="shrink-0 text-primary" />
+      </button>
 
       {/* Lesson mode preference notice */}
       {isFamilyOverride && (

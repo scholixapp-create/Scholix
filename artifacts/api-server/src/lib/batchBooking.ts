@@ -1,5 +1,4 @@
 import { and, eq, inArray, lte } from "drizzle-orm";
-import { z } from "zod/v4";
 import {
   db,
   bookingBatchesTable,
@@ -16,16 +15,17 @@ import { calculateBatchPricing } from "@workspace/db/batch-pricing";
 import { lockBookableStudent } from "./accountRemoval";
 import { lockBookableTutor } from "./bookableTutor";
 import { canBookForStudent } from "./sessionAccess";
-import { BookingError, conflicts, isFutureBookingStart, localDate, localTime, type LessonMode } from "./scheduling";
+import { BookingError, localDate, localTime, type LessonMode } from "./scheduling";
+import { assertBatchRangeDoesNotConflict, parseBatchStart } from "./batchSchedule";
 import { tutorSlots } from "./schedulingStore";
 import { createNotification } from "./notify";
-import { bookingStatusEmailHtml } from "./email";
+import { bookingStatusEmailHtml, sendEmail } from "./email";
 import { config } from "./config";
 import { CreateBookingBatchBody } from "@workspace/api-zod";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Actor = { id: number; role: string; parentApproved?: boolean };
-type Input = z.infer<typeof CreateBookingBatchBody>;
+type Input = typeof CreateBookingBatchBody._output;
 
 type CreatedBatch = {
   batch: typeof bookingBatchesTable.$inferSelect;
@@ -35,6 +35,8 @@ type CreatedBatch = {
   notifyRole: "parent" | "tutor";
   notifyEmail: string;
   studentUserId: number | null;
+  studentContactEmail: string | null;
+  parentEmail: string;
   lessonCount: number;
   studentName: string;
   firstLessonAt: Date;
@@ -107,10 +109,27 @@ async function createBatchInTransaction(tx: Tx, actor: Actor, input: Input, tuto
     isCommissionFree: sessionsTable.isCommissionFree,
   }).from(sessionsTable)
     .where(and(eq(sessionsTable.tutorId, tutorId), eq(sessionsTable.status, "completed")));
+  const existingReservations = await tx.select({
+    studentId: sessionsTable.studentId,
+  }).from(sessionsTable)
+    .where(and(
+      eq(sessionsTable.tutorId, tutorId),
+      inArray(sessionsTable.status, ["pending_payment", "pending_confirmation", "scheduled", "completed"]),
+    ))
+    .orderBy(sessionsTable.createdAt, sessionsTable.id)
+    .limit(1);
   const completedPayingCount = priorCompleted.filter((session) => !session.isCommissionFree).length;
   const { tier, rateBps } = currentCommissionTier(completedPayingCount);
-  const firstStudentFree = tutor.firstStudentId === student.id || (!tutor.firstStudentId && priorCompleted.length === 0);
-  const firstSessionFree = !firstStudentFree && !priorCompleted.some((session) => session.studentId === student.id);
+  const firstStudentFree = tutor.firstStudentId === student.id
+    || (!tutor.firstStudentId && priorCompleted.length === 0
+      && (!existingReservations[0] || existingReservations[0].studentId === student.id));
+  const firstSessionFree = !firstStudentFree
+    && !priorCompleted.some((session) => session.studentId === student.id)
+    && !(await tx.select({ id: sessionsTable.id }).from(sessionsTable).where(and(
+      eq(sessionsTable.tutorId, tutorId),
+      eq(sessionsTable.studentId, student.id),
+      inArray(sessionsTable.status, ["pending_payment", "pending_confirmation", "scheduled"]),
+    )).limit(1)).length;
   const globallyExempt = tutor.commissionWaived || firstStudentFree;
   const usesBulkPricing = input.lessons.length >= 4;
   if (usesBulkPricing && tutor.bulkHourlyRateCents == null) {
@@ -126,15 +145,7 @@ async function createBatchInTransaction(tx: Tx, actor: Actor, input: Input, tuto
   const orderedInput = [...input.lessons].sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
 
   for (const [index, lesson] of orderedInput.entries()) {
-    const start = new Date(lesson.scheduledAt);
-    if (!/Z$|[+-]\d{2}:\d{2}$/.test(lesson.scheduledAt)
-      || Number.isNaN(start.getTime())
-      || start.getUTCSeconds() !== 0
-      || start.getUTCMilliseconds() !== 0
-      || start.getUTCMinutes() % 15 !== 0
-      || !isFutureBookingStart(start, now)) {
-      throw new BookingError("Every lesson must have a future quarter-hour start with an explicit timezone", 400);
-    }
+    const start = parseBatchStart(lesson.scheduledAt, now);
     const subject = lesson.subject.trim();
     if (!subject || subject.length > 200) throw new BookingError("Enter a valid subject for every lesson", 400);
     if (lesson.lessonMode === "in_person" && !student.address?.trim()) {
@@ -151,9 +162,7 @@ async function createBatchInTransaction(tx: Tx, actor: Actor, input: Input, tuto
       lessonMode: slots.lessonMode,
       travelBufferMinutes: slots.buffer,
     };
-    if (ranges.some((reserved) => conflicts(range, reserved))) {
-      throw new BookingError("Lessons in the batch overlap or leave too little travel time. No lessons were reserved.", 409);
-    }
+    assertBatchRangeDoesNotConflict(range, ranges);
     ranges.push(range);
 
     const ordinaryPriceCents = Math.round(Math.round(tutor.hourlyRate * 100) * lesson.durationMinutes / 60);
@@ -284,6 +293,8 @@ async function createBatchInTransaction(tx: Tx, actor: Actor, input: Input, tuto
     notifyRole: recipient.role,
     notifyEmail: recipient.email,
     studentUserId: student.userId,
+    studentContactEmail: student.email,
+    parentEmail: parent.email,
     lessonCount: lessonDrafts.length,
     studentName: `${student.firstName} ${student.lastName ?? ""}`.trim(),
     firstLessonAt,
@@ -291,6 +302,7 @@ async function createBatchInTransaction(tx: Tx, actor: Actor, input: Input, tuto
 }
 
 export async function createBookingBatch(actor: Actor, input: Input) {
+  await expireBookingBatches();
   if (!Number.isSafeInteger(input.studentId) || input.studentId <= 0) throw new BookingError("Choose a valid student", 400);
   if (input.lessons.length < 2 || input.lessons.length > 20) throw new BookingError("A batch must contain between 2 and 20 lessons", 400);
   if (typeof input.idempotencyKey !== "string" || input.idempotencyKey.length < 16 || input.idempotencyKey.length > 128) {
@@ -331,6 +343,8 @@ export async function createBookingBatch(actor: Actor, input: Input) {
         notifyRole: actor.role === "parent" ? "tutor" as const : "parent" as const,
         notifyEmail: "",
         studentUserId: null,
+        studentContactEmail: null,
+        parentEmail: "",
         lessonCount: proposal.schedule.length,
         studentName: "",
         firstLessonAt: new Date(proposal.schedule[0]!.scheduledAt),
@@ -362,7 +376,11 @@ export async function createBookingBatch(actor: Actor, input: Input) {
       }),
     });
     if (result.studentUserId) {
-      const [studentUser] = await db.select({ role: usersTable.role, isActive: usersTable.isActive })
+      const [studentUser] = await db.select({
+        role: usersTable.role,
+        isActive: usersTable.isActive,
+        email: usersTable.email,
+      })
         .from(usersTable).where(eq(usersTable.id, result.studentUserId)).limit(1);
       if (studentUser?.role === "student" && studentUser.isActive) {
         await createNotification({
@@ -372,6 +390,27 @@ export async function createBookingBatch(actor: Actor, input: Input) {
           message: `${result.lessonCount} lessons are being arranged for you. Ask your parent or guardian to review the schedule in their Scholix dashboard.`,
           actionUrl: "/student/dashboard",
           actionLabel: "View sessions",
+          emailSubject: "A tutor sent a batch lesson request",
+          emailHtml: bookingStatusEmailHtml({
+            title: "A tutor sent a batch lesson request",
+            message: `${result.lessonCount} lessons are being arranged for you. Ask your parent or guardian to review the schedule in their Scholix dashboard.`,
+            actionUrl: new URL("/student/dashboard", config.frontendUrl).toString(),
+          }),
+        });
+      }
+      if (result.studentContactEmail
+        && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.studentContactEmail)
+        && result.studentContactEmail.toLowerCase() !== result.parentEmail.toLowerCase()
+        && result.studentContactEmail.toLowerCase() !== studentUser?.email?.toLowerCase()) {
+        const studentMessage = `${result.lessonCount} lessons are being arranged for ${result.studentName}. Ask your parent or guardian to review the schedule in their Scholix dashboard.`;
+        await sendEmail({
+          to: result.studentContactEmail,
+          subject: "A tutor sent a batch lesson request",
+          html: bookingStatusEmailHtml({
+            title: "A tutor sent a batch lesson request",
+            message: studentMessage,
+            actionUrl: new URL("/parent/dashboard", config.frontendUrl).toString(),
+          }),
         });
       }
     }

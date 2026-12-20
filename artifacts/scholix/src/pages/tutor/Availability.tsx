@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { useListTutors, useGetTutorAvailability, useSetTutorAvailability, useUpdateTutorProfile } from "@workspace/api-client-react";
+import { useListTutors, useGetTutorAvailability, useSetTutorAvailability, useUpdateTutorProfile, useSetTutorBulkPricing } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetTutorAvailabilityQueryKey, getListTutorsQueryKey } from "@workspace/api-client-react";
+import { getGetTutorAvailabilityQueryKey, getGetTutorQueryKey, getListTutorsQueryKey } from "@workspace/api-client-react";
 import { CheckCircle, DollarSign, BookOpen, AlertCircle, Clock, MapPin, Wifi } from "lucide-react";
 import { VICTORIAN_SUBJECTS } from "@/lib/subjects";
 import UnavailablePeriodsCard from "@/components/tutor/UnavailablePeriodsCard";
@@ -48,12 +48,15 @@ export default function TutorAvailability() {
   });
   const setAvailMutation = useSetTutorAvailability();
   const updateProfileMutation = useUpdateTutorProfile();
+  const bulkPricingMutation = useSetTutorBulkPricing();
 
   const [schedule, setSchedule] = useState<Schedule>({});
   const [hourlyRate, setHourlyRate] = useState(50);
+  const [bulkHourlyRate, setBulkHourlyRate] = useState("");
   const [selectedDurations, setSelectedDurations] = useState<number[]>([60, 90]);
   const [schedSaved, setSchedSaved] = useState(false);
   const [rateSaved, setRateSaved] = useState(false);
+  const [bulkRateSaved, setBulkRateSaved] = useState(false);
   const [subjectsSaved, setSubjectsSaved] = useState(false);
   const [durationsSaved, setDurationsSaved] = useState(false);
   const [teachingModeSaved, setTeachingModeSaved] = useState(false);
@@ -80,6 +83,7 @@ export default function TutorAvailability() {
   useEffect(() => {
     if (tutorProfile) {
       setHourlyRate(tutorProfile.hourlyRate);
+      setBulkHourlyRate(tutorProfile.bulkHourlyRate == null ? "" : String(tutorProfile.bulkHourlyRate));
       setSelectedSubjects(tutorProfile.subjects ?? []);
       if (tutorProfile.sessionDurations && tutorProfile.sessionDurations.length > 0) {
         setSelectedDurations(tutorProfile.sessionDurations);
@@ -89,7 +93,7 @@ export default function TutorAvailability() {
       }
       setTravelBuffer(tutorProfile.travelBufferMinutes ?? 0);
     }
-  }, [tutorProfile?.hourlyRate, tutorProfile?.subjects, tutorProfile?.sessionDurations, tutorProfile?.teachingMode, tutorProfile?.travelBufferMinutes]);
+  }, [tutorProfile?.hourlyRate, tutorProfile?.bulkHourlyRate, tutorProfile?.subjects, tutorProfile?.sessionDurations, tutorProfile?.teachingMode, tutorProfile?.travelBufferMinutes]);
 
   const toggleDay = (day: DayKey) => {
     setSchedule((prev) => {
@@ -147,10 +151,24 @@ export default function TutorAvailability() {
   const handleSaveRate = async () => {
     if (!tutorId) return;
     if (hourlyRate < 50) return;
+    if (bulkHourlyRate.trim() && Number(bulkHourlyRate) >= hourlyRate) return;
     await updateProfileMutation.mutateAsync({ tutorId, data: { hourlyRate } });
     await qc.invalidateQueries({ queryKey: getListTutorsQueryKey() });
     setRateSaved(true);
     setTimeout(() => setRateSaved(false), 2500);
+  };
+
+  const handleSaveBulkRate = async () => {
+    if (!tutorId) return;
+    const parsedRate = bulkHourlyRate.trim() ? Number(bulkHourlyRate) : null;
+    if (parsedRate !== null && (!Number.isFinite(parsedRate) || parsedRate <= 0 || parsedRate >= hourlyRate)) return;
+    await bulkPricingMutation.mutateAsync({ tutorId, data: { bulkHourlyRate: parsedRate } });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: getListTutorsQueryKey() }),
+      qc.invalidateQueries({ queryKey: getGetTutorQueryKey(tutorId) }),
+    ]);
+    setBulkRateSaved(true);
+    setTimeout(() => setBulkRateSaved(false), 2500);
   };
 
   const handleSaveDurations = async () => {
@@ -449,7 +467,7 @@ export default function TutorAvailability() {
             )}
             <button
               onClick={handleSaveRate}
-              disabled={updateProfileMutation.isPending || hourlyRate < 50}
+              disabled={updateProfileMutation.isPending || hourlyRate < 50 || (!!bulkHourlyRate && Number(bulkHourlyRate) >= hourlyRate)}
               className="px-4 py-2.5 rounded-lg bg-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-60 transition-all"
             >
               Save
@@ -463,6 +481,60 @@ export default function TutorAvailability() {
             </p>
           </div>
         )}
+        {bulkHourlyRate && Number(bulkHourlyRate) >= hourlyRate && (
+          <div className="px-5 pb-4">
+            <p className="text-xs text-destructive">Your ordinary rate must stay above your saved bulk rate.</p>
+          </div>
+        )}
+      </div>
+
+      {/* ── Bulk batch price ─────────────────────────────────────────────── */}
+      <div className="bg-card border border-card-border rounded-2xl overflow-hidden mb-4">
+        <div className="px-5 py-4 border-b border-border">
+          <div className="flex items-center gap-2">
+            <DollarSign size={15} className="text-accent" />
+            <p className="text-sm font-semibold text-foreground">Bulk Lesson Rate</p>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Optional hourly rate for batches of four or more lessons. Each lesson must save the parent at least $5 compared with your regular rate.
+          </p>
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="relative flex-1">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm font-medium">$</span>
+              <input
+                type="number"
+                min={0.01}
+                max={Math.max(0.01, hourlyRate - 0.01)}
+                step={0.01}
+                value={bulkHourlyRate}
+                onChange={(event) => setBulkHourlyRate(event.target.value)}
+                placeholder="Not set"
+                className="w-full pl-7 pr-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring transition-colors"
+                aria-label="Bulk hourly rate"
+              />
+            </div>
+            <span className="text-sm text-muted-foreground shrink-0">/hr</span>
+          </div>
+          {bulkHourlyRate && Number(bulkHourlyRate) >= hourlyRate && (
+            <p className="text-xs text-destructive">Bulk rate must be below your regular hourly rate.</p>
+          )}
+          {bulkRateSaved && <p className="text-xs text-accent font-medium"><CheckCircle size={12} className="inline mr-1" />Saved</p>}
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[11px] text-muted-foreground">Two or three lessons remain at your regular rate.</p>
+            <button
+              onClick={handleSaveBulkRate}
+              disabled={bulkPricingMutation.isPending || (!!bulkHourlyRate && (Number(bulkHourlyRate) <= 0 || Number(bulkHourlyRate) >= hourlyRate))}
+              className="px-4 py-2.5 rounded-lg bg-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-60 transition-all"
+            >
+              {bulkPricingMutation.isPending ? "Saving…" : "Save"}
+            </button>
+          </div>
+          {bulkPricingMutation.isError && (
+            <p role="alert" className="text-xs text-destructive">{bulkPricingMutation.error instanceof Error ? bulkPricingMutation.error.message : "Could not save the bulk rate."}</p>
+          )}
+        </div>
       </div>
 
       {/* ── Subjects ────────────────────────────────────────────────────── */}

@@ -142,17 +142,25 @@ router.put("/tutors/:tutorId/bulk-pricing", requireAuth, async (req, res): Promi
   if (!parsed.success) {
     res.status(400).json({ error: "Enter a valid bulk hourly rate or clear the rate" }); return;
   }
-  const [tutor] = await db.select({ id: tutorsTable.id, hourlyRate: tutorsTable.hourlyRate })
-    .from(tutorsTable).where(and(eq(tutorsTable.id, tutorId), eq(tutorsTable.userId, actor.id))).limit(1);
-  if (!tutor) {
+  const rate = parsed.data.bulkHourlyRate;
+  const bulkHourlyRateCents = rate === null ? null : Math.round(rate * 100);
+  const saved = await db.transaction(async (tx) => {
+    const [tutor] = await tx.select({
+      id: tutorsTable.id,
+      userId: tutorsTable.userId,
+      hourlyRate: tutorsTable.hourlyRate,
+    }).from(tutorsTable).where(eq(tutorsTable.id, tutorId)).for("update");
+    if (!tutor || tutor.userId !== actor.id) return "forbidden" as const;
+    if (rate !== null && rate >= tutor.hourlyRate) return "invalid_rate" as const;
+    await tx.update(tutorsTable).set({ bulkHourlyRateCents }).where(eq(tutorsTable.id, tutorId));
+    return "saved" as const;
+  });
+  if (saved === "forbidden") {
     res.status(403).json({ error: "Only the owning tutor can update bulk pricing" }); return;
   }
-  const rate = parsed.data.bulkHourlyRate;
-  if (rate !== null && rate >= tutor.hourlyRate) {
+  if (saved === "invalid_rate") {
     res.status(400).json({ error: "Bulk hourly rate must be lower than your ordinary hourly rate" }); return;
   }
-  const bulkHourlyRateCents = rate === null ? null : Math.round(rate * 100);
-  await db.update(tutorsTable).set({ bulkHourlyRateCents }).where(eq(tutorsTable.id, tutorId));
   res.json(SetTutorBulkPricingResponse.parse({
     bulkHourlyRate: bulkHourlyRateCents === null ? null : bulkHourlyRateCents / 100,
   }));
@@ -189,7 +197,24 @@ router.put("/tutors/:tutorId/profile", async (req, res) => {
     updates.travelBufferMinutes = travelBufferMinutes;
   }
 
-  await db.update(tutorsTable).set(updates).where(eq(tutorsTable.id, tutorId));
+  const updateResult = await db.transaction(async (tx) => {
+    const [current] = await tx.select({
+      id: tutorsTable.id,
+      bulkHourlyRateCents: tutorsTable.bulkHourlyRateCents,
+    }).from(tutorsTable).where(eq(tutorsTable.id, tutorId)).for("update");
+    if (!current) return "not_found" as const;
+    if (updates.hourlyRate !== undefined
+      && current.bulkHourlyRateCents !== null
+      && current.bulkHourlyRateCents >= Math.round(updates.hourlyRate * 100)) {
+      return "bulk_rate_conflict" as const;
+    }
+    await tx.update(tutorsTable).set(updates).where(eq(tutorsTable.id, tutorId));
+    return "saved" as const;
+  });
+  if (updateResult === "bulk_rate_conflict") {
+    res.status(400).json({ error: "Ordinary hourly rate must stay above your saved bulk hourly rate" });
+    return;
+  }
 
   const [row] = await db
     .select()

@@ -1,4 +1,5 @@
 import type { Session } from "@workspace/api-client-react";
+import { Link } from "wouter";
 import { format } from "date-fns";
 import { MapPin, Video } from "lucide-react";
 import { BOOKING_TIME_ZONE } from "@/lib/bookingRequests";

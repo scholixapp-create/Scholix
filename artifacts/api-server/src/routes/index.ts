@@ -18,6 +18,7 @@ import tutorUpdatesRouter from "./tutorUpdates";
 import accountRemovalRouter from "./accountRemoval";
 import adminRequestsRouter from "./adminRequests";
 import parentInformationRouter from "./parentInformation";
+import bookingBatchesRouter from "./bookingBatches";
 
 const router: IRouter = Router();
 
@@ -30,6 +31,7 @@ router.use(studentsRouter);
 router.use(accountRemovalRouter);
 router.use(adminRequestsRouter);
 router.use(parentInformationRouter);
+router.use(bookingBatchesRouter);
 router.use(sessionsRouter);
 router.use(progressRouter);
 router.use(paymentsRouter);

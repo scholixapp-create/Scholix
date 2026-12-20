@@ -1,4 +1,5 @@
-import { pgTable, serial, integer, text, real, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, real, boolean, timestamp, check } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -37,7 +38,9 @@ export const tutorsTable = pgTable("tutors", {
   wwccVerificationMethod: text("wwcc_verification_method"),
   wwccVerificationNotes: text("wwcc_verification_notes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => [
+  check("tutors_bulk_hourly_rate_positive_check", sql`${table.bulkHourlyRateCents} IS NULL OR ${table.bulkHourlyRateCents} > 0`),
+]);
 
 export const insertTutorSchema = createInsertSchema(tutorsTable).omit({ id: true, createdAt: true });
 export type InsertTutor = z.infer<typeof insertTutorSchema>;

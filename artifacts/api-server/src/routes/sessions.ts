@@ -216,6 +216,7 @@ async function sessionToJson(s: typeof sessionsTable.$inferSelect, viewer?: Auth
 
   return {
     id: s.id,
+    batchId: s.batchId,
     tutorId: s.tutorId,
     studentId: s.studentId,
     subject: s.subject,
