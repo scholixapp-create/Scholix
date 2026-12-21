@@ -67,3 +67,40 @@ test("Phase 3 negotiation routes require authentication and preserve immutable p
   assert.match(service, /"proposal_declined"/);
   assert.match(service, /tx\.insert\(sessionFinancialSnapshotsTable\)/);
 });
+
+test("Phase 4 post-confirmation lifecycle, credits, rescheduling, disputes, and admin controls preserve immutability", async () => {
+  const batchRoutes = await readFile(new URL("src/routes/bookingBatches.ts", root), "utf8");
+  assert.match(batchRoutes, /router\.get\("\/parent\/credits",\s*requireAuth/);
+  assert.match(batchRoutes, /router\.get\("\/booking-batches\/:batchId\/lessons",\s*requireAuth/);
+  assert.match(batchRoutes, /router\.post\("\/booking-batches\/:batchId\/sessions\/:sessionId\/cancel",\s*requireAuth/);
+  assert.match(batchRoutes, /router\.post\("\/booking-batches\/:batchId\/sessions\/:sessionId\/no-show",\s*requireAuth/);
+  assert.match(batchRoutes, /router\.post\("\/booking-batches\/:batchId\/sessions\/:sessionId\/dispute-no-show",\s*requireAuth/);
+  assert.match(batchRoutes, /router\.post\("\/booking-batches\/:batchId\/sessions\/:sessionId\/reschedule-requests",\s*requireAuth/);
+  assert.match(batchRoutes, /router\.post\("\/booking-batches\/:batchId\/reschedule-requests\/:requestId\/respond",\s*requireAuth/);
+
+  const adminRoutes = await readFile(new URL("src/routes/admin.ts", root), "utf8");
+  assert.match(adminRoutes, /router\.get\("\/admin\/batch-controls"/);
+  assert.match(adminRoutes, /router\.post\("\/admin\/parent-credits\/adjust"/);
+  assert.match(adminRoutes, /router\.post\("\/admin\/booking-batches\/:batchId\/refund"/);
+  assert.match(adminRoutes, /router\.post\("\/admin\/disputes\/:disputeId\/resolve"/);
+  assert.match(adminRoutes, /router\.post\("\/admin\/booking-batches\/:batchId\/adjustments"/);
+
+  const credits = await readFile(new URL("./batchCredits.ts", import.meta.url), "utf8");
+  // Serializes credit writes with row lock on parent user; never mutates or deletes ledger rows.
+  assert.match(credits, /\.for\("update"\)/);
+  assert.doesNotMatch(credits, /update\(parentCreditLedgerTable\)/);
+  assert.doesNotMatch(credits, /delete\(parentCreditLedgerTable\)/);
+
+  const postConfirm = await readFile(new URL("./batchPostConfirmation.ts", import.meta.url), "utf8");
+  // Never edits historical ledger rows or financial snapshots; uses compensating entries and snapshot values.
+  assert.doesNotMatch(postConfirm, /update\(parentCreditLedgerTable\)/);
+  assert.doesNotMatch(postConfirm, /update\(tutorEarningsLedgerTable\)/);
+  assert.doesNotMatch(postConfirm, /update\(sessionFinancialSnapshotsTable\)/);
+  assert.match(postConfirm, /excludeSessionId: session\.id/);
+  assert.match(postConfirm, /entryType: "late_cancel_earned"/);
+  assert.match(postConfirm, /entryType: "no_show_earned"/);
+
+  const sessionRoutes = await readFile(new URL("src/routes/sessions.ts", root), "utf8");
+  assert.match(sessionRoutes, /sessionFinancialSnapshotsTable/);
+  assert.match(sessionRoutes, /entryType: "lesson_earned"/);
+});

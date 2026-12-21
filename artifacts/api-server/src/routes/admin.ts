@@ -579,8 +579,93 @@ router.get("/admin/commission-stats", async (_req, res) => {
   });
 });
 
+import {
+  AdminAdjustParentCreditsBody,
+  AdminRecordBatchAdjustmentBody,
+  AdminRecordBatchAdjustmentParams,
+  AdminRefundBookingBatchBody,
+  AdminRefundBookingBatchParams,
+  AdminResolveNoShowDisputeBody,
+  AdminResolveNoShowDisputeParams,
+} from "@workspace/api-zod";
+import {
+  adminAdjustParentCredits,
+  adminRecordBatchAdjustment,
+  adminRefundBookingBatch,
+  adminResolveNoShowDispute,
+  getAdminBatchControls,
+} from "../lib/batchPostConfirmation";
+import { BookingError } from "../lib/scheduling";
+
 router.get("/admin/email-status", (_req, res) => {
   res.json(getEmailServiceStatus());
+});
+
+router.get("/admin/batch-controls", async (_req, res) => {
+  res.json(await getAdminBatchControls());
+});
+
+router.post("/admin/parent-credits/adjust", async (req, res) => {
+  try {
+    const body = AdminAdjustParentCreditsBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "Provide a valid parent user ID, non-zero cent amount, entry type, reason, and idempotency key" });
+      return;
+    }
+    const entry = await adminAdjustParentCredits((req as AuthRequest).user, body.data);
+    res.status(201).json(entry);
+  } catch (err) {
+    if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    throw err;
+  }
+});
+
+router.post("/admin/booking-batches/:batchId/refund", async (req, res) => {
+  try {
+    const params = AdminRefundBookingBatchParams.safeParse(req.params);
+    const body = AdminRefundBookingBatchBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      res.status(400).json({ error: "Provide a valid batch ID, positive cent amount, reason, and idempotency key" });
+      return;
+    }
+    const refund = await adminRefundBookingBatch((req as unknown as AuthRequest).user, params.data.batchId, body.data);
+    res.status(201).json(refund);
+  } catch (err) {
+    if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    throw err;
+  }
+});
+
+router.post("/admin/disputes/:disputeId/resolve", async (req, res) => {
+  try {
+    const params = AdminResolveNoShowDisputeParams.safeParse(req.params);
+    const body = AdminResolveNoShowDisputeBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      res.status(400).json({ error: "Provide a valid dispute ID, resolution, notes, and idempotency key" });
+      return;
+    }
+    const resolved = await adminResolveNoShowDispute((req as unknown as AuthRequest).user, params.data.disputeId, body.data);
+    res.json(resolved);
+  } catch (err) {
+    if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    throw err;
+  }
+});
+
+router.post("/admin/booking-batches/:batchId/adjustments", async (req, res) => {
+  try {
+    const params = AdminRecordBatchAdjustmentParams.safeParse(req.params);
+    const body = AdminRecordBatchAdjustmentBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      res.status(400).json({ error: "Provide a valid batch ID, adjustment type, non-zero cent amount, reason, and idempotency key" });
+      return;
+    }
+    const adjustment = await adminRecordBatchAdjustment((req as unknown as AuthRequest).user, params.data.batchId, body.data);
+    res.status(201).json(adjustment);
+  } catch (err) {
+    if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    throw err;
+  }
 });
 
 export default router;

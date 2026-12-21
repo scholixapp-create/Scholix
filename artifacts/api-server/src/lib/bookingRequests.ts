@@ -8,6 +8,7 @@ import { notifyBookingState } from "./bookingNotifications";
 import { BookingError } from "./scheduling";
 import { logger } from "./logger";
 import { expireBookingBatches } from "./batchBooking";
+import { cancelConfirmedBatchLesson } from "./batchPostConfirmation";
 
 type Actor = Parameters<typeof canActOnSession>[0];
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -129,7 +130,13 @@ export async function decideBooking(sessionId: number, actor: Actor, decision: "
 export async function cancelBooking(sessionId: number, actor: Actor) {
   await expireBookingRequests();
   const initial = await getSession(sessionId);
-  if (initial.batchId) throw new BookingError("Batch lessons can only be cancelled together; individual cancellation is disabled in this phase", 409);
+  if (initial.batchId) {
+    if (initial.status === "scheduled") {
+      await cancelConfirmedBatchLesson(actor, initial.batchId, initial.id);
+      return getSession(initial.id);
+    }
+    throw new BookingError("Pending batch lessons cannot be cancelled individually; decline or withdraw the batch instead", 409);
+  }
   const [tutor] = await db.select().from(tutorsTable).where(eq(tutorsTable.id, initial.tutorId));
   const [student] = await db.select().from(studentsTable).where(eq(studentsTable.id, initial.studentId));
   if (!tutor || !student || !canActOnSession(actor, { tutorUserId: tutor.userId, parentId: student.parentId }, "cancel")) {

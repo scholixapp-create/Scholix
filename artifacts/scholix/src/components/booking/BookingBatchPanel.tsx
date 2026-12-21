@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   useCreateBookingBatch,
+  useGetParentCredits,
   useGetTutorAvailableSlots,
   useListBookingBatches,
   useListStudents,
   useListTutors,
+  getGetParentCreditsQueryKey,
   getListBookingBatchesQueryKey,
   type BookingBatch,
   type BookingBatchLessonInput,
@@ -157,6 +159,9 @@ export function BookingBatchComposer({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [error, setError] = useState("");
   const [created, setCreated] = useState<BookingBatch | null>(null);
+  const parentCredits = useGetParentCredits({ query: { enabled: mode === "parent" } });
+  const availableCreditCents = parentCredits.data?.availableCents ?? 0;
+  const [applyCredits, setApplyCredits] = useState(true);
   useEffect(() => {
     if (fixedMode) setLessonMode(fixedMode);
   }, [fixedMode]);
@@ -191,11 +196,15 @@ export function BookingBatchComposer({
       return;
     }
     try {
+      const creditToApply = mode === "parent" && applyCredits && availableCreditCents > 0
+        ? Math.min(availableCreditCents, bulkCents)
+        : 0;
       const result = await createBatch.mutateAsync({
         data: {
           ...(mode === "parent" ? { tutorId } : {}),
           studentId,
           idempotencyKey,
+          ...(creditToApply > 0 ? { applyCreditsCents: creditToApply } : {}),
           lessons: lessons.map((lesson) => {
             return {
               subject,
@@ -209,6 +218,7 @@ export function BookingBatchComposer({
       setCreated(result);
       invalidateBookingQueries(queryClient);
       await queryClient.invalidateQueries({ queryKey: getListBookingBatchesQueryKey() });
+      await queryClient.invalidateQueries({ queryKey: getGetParentCreditsQueryKey() });
     } catch (requestError) {
       setError(apiErrorMessage(requestError, "Could not create the batch. Refresh the available times and try again."));
     }
@@ -332,6 +342,18 @@ export function BookingBatchComposer({
         )}
         {lessons.length < 4 && <p className="text-[11px] text-muted-foreground">Bulk pricing starts at four lessons; two or three lessons use the usual rate.</p>}
       </div>
+      {mode === "parent" && availableCreditCents > 0 && (
+        <label className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950">
+          <input
+            type="checkbox"
+            checked={applyCredits}
+            onChange={(event) => setApplyCredits(event.target.checked)}
+          />
+          <span>
+            Apply <strong>{dollars(Math.min(availableCreditCents, bulkCents))}</strong> of your {dollars(availableCreditCents)} parent account credits (applied after bulk discount)
+          </span>
+        </label>
+      )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <button
         type="button"

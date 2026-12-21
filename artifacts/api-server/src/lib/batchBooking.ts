@@ -37,6 +37,13 @@ import {
   snapshotOrdinaryHourlyRateCents,
   type BatchNegotiationEvent,
 } from "./batchNegotiation";
+import { allocateBatchCreditFunding } from "./batchPhase4Policy";
+import {
+  lockParentCreditAccountInTx,
+  redeemParentCreditsInTx,
+  releaseParentCreditReservationInTx,
+  reserveParentCreditsInTx,
+} from "./batchCredits";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Actor = { id: number; role: string; parentApproved?: boolean };
@@ -126,6 +133,8 @@ function serializeBatch(params: {
     expiresAt: params.batch.expiresAt?.toISOString() ?? activeProposal.expiresAt,
     createdAt: params.batch.createdAt.toISOString(),
     paymentStatus: params.paymentStatus,
+    creditAppliedCents: params.batch.creditAppliedCents ?? 0,
+    cardAmountCents: Math.max(0, activeProposal.totalAmountCents - (params.batch.creditAppliedCents ?? 0)),
     proposal: activeProposal,
     proposals: serializedProposals,
   };
@@ -299,6 +308,19 @@ async function createBatchInTransaction(tx: Tx, actor: Actor, input: Input, tuto
   }
   const expiresAt = new Date(Math.min(now.getTime() + BATCH_EXPIRY_MS, ranges[0]!.scheduledAt.getTime()));
 
+  let creditAppliedCents = 0;
+  let cardPayableCents = pricing.totalCents;
+  if (actor.role === "parent" && input.applyCreditsCents && input.applyCreditsCents > 0) {
+    const balance = await lockParentCreditAccountInTx(tx, student.parentId, now);
+    const allocation = allocateBatchCreditFunding({
+      totalCents: pricing.totalCents,
+      availableCreditCents: balance.availableCents,
+      requestedCreditCents: input.applyCreditsCents,
+    });
+    creditAppliedCents = allocation.creditAppliedCents;
+    cardPayableCents = allocation.cardPayableCents;
+  }
+
   const [batch] = await tx.insert(bookingBatchesTable).values({
     parentUserId: student.parentId,
     studentId: student.id,
@@ -308,6 +330,7 @@ async function createBatchInTransaction(tx: Tx, actor: Actor, input: Input, tuto
     idempotencyKey: input.idempotencyKey,
     status: "negotiating",
     activeProposalVersion: 1,
+    creditAppliedCents,
     currency: "AUD",
     expiresAt,
   }).returning();
@@ -361,22 +384,34 @@ async function createBatchInTransaction(tx: Tx, actor: Actor, input: Input, tuto
 
   let paymentStatus: string | null = null;
   if (actor.role === "parent") {
+    if (creditAppliedCents > 0) {
+      await reserveParentCreditsInTx(tx, {
+        parentUserId: student.parentId,
+        batchId: batch.id,
+        amountCents: creditAppliedCents,
+        actorUserId: actor.id,
+        reason: "Parent credits reserved for pending batch request",
+        idempotencyKey: `batch-${batch.id}-v1-credit-reserve`,
+        currency: "AUD",
+      });
+    }
     const idempotencyKey = `batch-${batch.id}-beta-authorization`;
     const [payment] = await tx.insert(batchPaymentsTable).values({
       batchId: batch.id,
       payerUserId: student.parentId,
-      provider: "beta",
-      providerReference: `beta-simulated-${batch.id}`,
+      provider: cardPayableCents === 0 ? "credit" : "beta",
+      providerReference: cardPayableCents === 0 ? `credit-funded-${batch.id}` : `beta-simulated-${batch.id}`,
       idempotencyKey,
       status: "authorized",
-      amountCents: pricing.totalCents,
-      authorizedAmountCents: pricing.totalCents,
+      amountCents: cardPayableCents,
+      authorizedAmountCents: cardPayableCents,
       capturedAmountCents: 0,
+      creditAppliedCents,
       currency: "AUD",
     }).returning();
     await tx.insert(batchPaymentEventsTable).values([
-      { paymentId: payment.id, eventType: "authorization_pending", amountCents: pricing.totalCents, currency: "AUD", idempotencyKey: `${idempotencyKey}-pending` },
-      { paymentId: payment.id, eventType: "authorized", amountCents: pricing.totalCents, currency: "AUD", idempotencyKey: `${idempotencyKey}-authorized` },
+      { paymentId: payment.id, eventType: "authorization_pending", amountCents: cardPayableCents, currency: "AUD", idempotencyKey: `${idempotencyKey}-pending` },
+      { paymentId: payment.id, eventType: "authorized", amountCents: cardPayableCents, currency: "AUD", idempotencyKey: `${idempotencyKey}-authorized` },
     ]);
     await tx.insert(bookingBatchEventsTable).values({
       batchId: batch.id, proposalVersion: 1, actorUserId: actor.id, actorRole: actor.role, eventType: "payment_authorized",
@@ -630,27 +665,44 @@ export async function acceptBookingBatch(actor: Actor, batchId: number, input: A
       .where(eq(batchPaymentsTable.batchId, batch.id))
       .for("update");
 
+    let finalCreditAppliedCents = batch.creditAppliedCents ?? 0;
+
     if (actor.role === "tutor") {
-      if (!existingPayment || existingPayment.status !== "authorized" || existingPayment.authorizedAmountCents !== activeProposal.totalAmountCents) {
+      const expectedCardCents = Math.max(0, activeProposal.totalAmountCents - finalCreditAppliedCents);
+      if (!existingPayment || existingPayment.status !== "authorized" || existingPayment.authorizedAmountCents !== expectedCardCents) {
         throw new BookingError("Parent authorization for this proposal amount is missing or no longer valid", 409);
+      }
+      if (finalCreditAppliedCents > 0) {
+        await redeemParentCreditsInTx(tx, {
+          parentUserId: batch.parentUserId,
+          batchId: batch.id,
+          paymentId: existingPayment.id,
+          reservedCents: finalCreditAppliedCents,
+          directCents: 0,
+          actorUserId: actor.id,
+          reason: `Parent credits redeemed on confirmation of batch #${batch.id}`,
+          idempotencyKeyPrefix: `batch-${batch.id}-v${activeVersion}-credit`,
+          currency: batch.currency,
+        });
       }
       await tx.update(batchPaymentsTable).set({
         status: "captured",
-        capturedAmountCents: activeProposal.totalAmountCents,
+        capturedAmountCents: expectedCardCents,
+        creditAppliedCents: finalCreditAppliedCents,
         updatedAt: now,
       }).where(eq(batchPaymentsTable.id, existingPayment.id));
       await tx.insert(batchPaymentEventsTable).values([
         {
           paymentId: existingPayment.id,
           eventType: "capture_pending",
-          amountCents: activeProposal.totalAmountCents,
+          amountCents: expectedCardCents,
           currency: batch.currency,
           idempotencyKey: `batch-${batch.id}-v${activeVersion}-capture-pending`,
         },
         {
           paymentId: existingPayment.id,
           eventType: "captured",
-          amountCents: activeProposal.totalAmountCents,
+          amountCents: expectedCardCents,
           currency: batch.currency,
           idempotencyKey: `batch-${batch.id}-v${activeVersion}-captured`,
         },
@@ -663,59 +715,89 @@ export async function acceptBookingBatch(actor: Actor, batchId: number, input: A
         eventType: "payment_captured",
       });
     } else {
-      // Parent explicitly accepting tutor's offer or counter-proposal: authorize + capture (simulated).
+      // Parent explicitly accepting tutor's offer or counter-proposal: apply optional credits + simulated capture.
+      let cardPayableCents = activeProposal.totalAmountCents;
+      if (input.applyCreditsCents && input.applyCreditsCents > 0) {
+        const balance = await lockParentCreditAccountInTx(tx, batch.parentUserId, now);
+        const allocation = allocateBatchCreditFunding({
+          totalCents: activeProposal.totalAmountCents,
+          availableCreditCents: balance.availableCents,
+          requestedCreditCents: input.applyCreditsCents,
+        });
+        finalCreditAppliedCents = allocation.creditAppliedCents;
+        cardPayableCents = allocation.cardPayableCents;
+      } else {
+        finalCreditAppliedCents = 0;
+      }
+
       let paymentId: number;
       if (!existingPayment) {
         const baseKey = `batch-${batch.id}-beta-authorization`;
         const [createdPayment] = await tx.insert(batchPaymentsTable).values({
           batchId: batch.id,
           payerUserId: batch.parentUserId,
-          provider: "beta",
-          providerReference: `beta-simulated-${batch.id}`,
+          provider: cardPayableCents === 0 ? "credit" : "beta",
+          providerReference: cardPayableCents === 0 ? `credit-funded-${batch.id}` : `beta-simulated-${batch.id}`,
           idempotencyKey: baseKey,
           status: "captured",
-          amountCents: activeProposal.totalAmountCents,
-          authorizedAmountCents: activeProposal.totalAmountCents,
-          capturedAmountCents: activeProposal.totalAmountCents,
+          amountCents: cardPayableCents,
+          authorizedAmountCents: cardPayableCents,
+          capturedAmountCents: cardPayableCents,
+          creditAppliedCents: finalCreditAppliedCents,
           currency: batch.currency,
         }).returning();
         paymentId = createdPayment.id;
       } else {
         await tx.update(batchPaymentsTable).set({
+          provider: cardPayableCents === 0 ? "credit" : "beta",
           status: "captured",
-          amountCents: activeProposal.totalAmountCents,
-          authorizedAmountCents: activeProposal.totalAmountCents,
-          capturedAmountCents: activeProposal.totalAmountCents,
+          amountCents: cardPayableCents,
+          authorizedAmountCents: cardPayableCents,
+          capturedAmountCents: cardPayableCents,
+          creditAppliedCents: finalCreditAppliedCents,
           updatedAt: now,
         }).where(eq(batchPaymentsTable.id, existingPayment.id));
         paymentId = existingPayment.id;
+      }
+      if (finalCreditAppliedCents > 0) {
+        await redeemParentCreditsInTx(tx, {
+          parentUserId: batch.parentUserId,
+          batchId: batch.id,
+          paymentId,
+          reservedCents: 0,
+          directCents: finalCreditAppliedCents,
+          actorUserId: actor.id,
+          reason: `Parent credits redeemed on acceptance of batch #${batch.id}`,
+          idempotencyKeyPrefix: `batch-${batch.id}-v${activeVersion}-credit`,
+          currency: batch.currency,
+        });
       }
       await tx.insert(batchPaymentEventsTable).values([
         {
           paymentId,
           eventType: "authorization_pending",
-          amountCents: activeProposal.totalAmountCents,
+          amountCents: cardPayableCents,
           currency: batch.currency,
           idempotencyKey: `batch-${batch.id}-v${activeVersion}-auth-pending`,
         },
         {
           paymentId,
           eventType: "authorized",
-          amountCents: activeProposal.totalAmountCents,
+          amountCents: cardPayableCents,
           currency: batch.currency,
           idempotencyKey: `batch-${batch.id}-v${activeVersion}-authorized`,
         },
         {
           paymentId,
           eventType: "capture_pending",
-          amountCents: activeProposal.totalAmountCents,
+          amountCents: cardPayableCents,
           currency: batch.currency,
           idempotencyKey: `batch-${batch.id}-v${activeVersion}-capture-pending`,
         },
         {
           paymentId,
           eventType: "captured",
-          amountCents: activeProposal.totalAmountCents,
+          amountCents: cardPayableCents,
           currency: batch.currency,
           idempotencyKey: `batch-${batch.id}-v${activeVersion}-captured`,
         },
@@ -774,6 +856,7 @@ export async function acceptBookingBatch(actor: Actor, batchId: number, input: A
 
     const [updatedBatch] = await tx.update(bookingBatchesTable).set({
       status: "confirmed",
+      creditAppliedCents: finalCreditAppliedCents,
       updatedAt: now,
     }).where(eq(bookingBatchesTable.id, batch.id)).returning();
 
@@ -909,8 +992,21 @@ export async function declineBookingBatch(actor: Actor, batchId: number, input: 
       });
     }
 
+    if ((batch.creditAppliedCents ?? 0) > 0) {
+      await releaseParentCreditReservationInTx(tx, {
+        parentUserId: batch.parentUserId,
+        batchId: batch.id,
+        amountCents: batch.creditAppliedCents,
+        actorUserId: actor.id,
+        reason: `Released reserved credits after batch ${nextStatus}`,
+        idempotencyKey: `batch-${batch.id}-v${activeVersion}-${nextStatus}-credit-release`,
+        currency: batch.currency,
+      });
+    }
+
     const [updatedBatch] = await tx.update(bookingBatchesTable).set({
       status: nextStatus,
+      creditAppliedCents: 0,
       updatedAt: now,
     }).where(eq(bookingBatchesTable.id, batch.id)).returning();
 
@@ -1143,8 +1239,45 @@ export async function counterProposeBookingBatch(actor: Actor, batchId: number, 
       }).where(eq(sessionsTable.id, sessionRow.id));
     }
 
+    if ((batch.creditAppliedCents ?? 0) > 0) {
+      await releaseParentCreditReservationInTx(tx, {
+        parentUserId: batch.parentUserId,
+        batchId: batch.id,
+        amountCents: batch.creditAppliedCents,
+        actorUserId: actor.id,
+        reason: `Released prior credit reservation for counter-proposal v${nextVersion}`,
+        idempotencyKey: `batch-${batch.id}-v${nextVersion}-prior-credit-release`,
+        currency: batch.currency,
+      });
+    }
+
+    let nextCreditAppliedCents = 0;
+    let nextCardPayableCents = pricing.totalCents;
+    if (actor.role === "parent" && input.applyCreditsCents && input.applyCreditsCents > 0) {
+      const balance = await lockParentCreditAccountInTx(tx, batch.parentUserId, now);
+      const allocation = allocateBatchCreditFunding({
+        totalCents: pricing.totalCents,
+        availableCreditCents: balance.availableCents,
+        requestedCreditCents: input.applyCreditsCents,
+      });
+      nextCreditAppliedCents = allocation.creditAppliedCents;
+      nextCardPayableCents = allocation.cardPayableCents;
+      if (nextCreditAppliedCents > 0) {
+        await reserveParentCreditsInTx(tx, {
+          parentUserId: batch.parentUserId,
+          batchId: batch.id,
+          amountCents: nextCreditAppliedCents,
+          actorUserId: actor.id,
+          reason: `Parent credits reserved for counter-proposal v${nextVersion}`,
+          idempotencyKey: `batch-${batch.id}-v${nextVersion}-credit-reserve`,
+          currency: batch.currency,
+        });
+      }
+    }
+
     const [updatedBatch] = await tx.update(bookingBatchesTable).set({
       activeProposalVersion: nextVersion,
+      creditAppliedCents: nextCreditAppliedCents,
       expiresAt: newExpiresAt,
       updatedAt: now,
     }).where(eq(bookingBatchesTable.id, batch.id)).returning();
@@ -1176,42 +1309,45 @@ export async function counterProposeBookingBatch(actor: Actor, batchId: number, 
         const [createdPayment] = await tx.insert(batchPaymentsTable).values({
           batchId: batch.id,
           payerUserId: batch.parentUserId,
-          provider: "beta",
-          providerReference: `beta-simulated-${batch.id}`,
+          provider: nextCardPayableCents === 0 ? "credit" : "beta",
+          providerReference: nextCardPayableCents === 0 ? `credit-funded-${batch.id}` : `beta-simulated-${batch.id}`,
           idempotencyKey: baseKey,
           status: "authorized",
-          amountCents: pricing.totalCents,
-          authorizedAmountCents: pricing.totalCents,
+          amountCents: nextCardPayableCents,
+          authorizedAmountCents: nextCardPayableCents,
           capturedAmountCents: 0,
+          creditAppliedCents: nextCreditAppliedCents,
           currency: batch.currency,
         }).returning();
         await tx.insert(batchPaymentEventsTable).values([
           {
             paymentId: createdPayment.id,
             eventType: "authorization_pending",
-            amountCents: pricing.totalCents,
+            amountCents: nextCardPayableCents,
             currency: batch.currency,
             idempotencyKey: `batch-${batch.id}-v${nextVersion}-auth-pending`,
           },
           {
             paymentId: createdPayment.id,
             eventType: "authorized",
-            amountCents: pricing.totalCents,
+            amountCents: nextCardPayableCents,
             currency: batch.currency,
             idempotencyKey: `batch-${batch.id}-v${nextVersion}-authorized`,
           },
         ]);
       } else {
         await tx.update(batchPaymentsTable).set({
+          provider: nextCardPayableCents === 0 ? "credit" : "beta",
           status: "authorized",
-          amountCents: pricing.totalCents,
-          authorizedAmountCents: pricing.totalCents,
+          amountCents: nextCardPayableCents,
+          authorizedAmountCents: nextCardPayableCents,
+          creditAppliedCents: nextCreditAppliedCents,
           updatedAt: now,
         }).where(eq(batchPaymentsTable.id, existingPayment.id));
         await tx.insert(batchPaymentEventsTable).values({
           paymentId: existingPayment.id,
           eventType: "authorized",
-          amountCents: pricing.totalCents,
+          amountCents: nextCardPayableCents,
           currency: batch.currency,
           idempotencyKey: `batch-${batch.id}-v${nextVersion}-authorized`,
         });
@@ -1227,6 +1363,7 @@ export async function counterProposeBookingBatch(actor: Actor, batchId: number, 
       // Tutor counter-proposed new terms: release prior parent authorization until parent explicitly accepts.
       await tx.update(batchPaymentsTable).set({
         status: "released",
+        creditAppliedCents: 0,
         updatedAt: now,
       }).where(eq(batchPaymentsTable.id, existingPayment.id));
       await tx.insert(batchPaymentEventsTable).values({
@@ -1295,9 +1432,22 @@ export async function expireBookingBatches(now = new Date()) {
         .where(and(eq(sessionsTable.batchId, batch.id), inArray(sessionsTable.status, ["pending_payment", "pending_confirmation"])))
         .returning({ id: sessionsTable.id });
       const [payment] = await tx.update(batchPaymentsTable)
-        .set({ status: "released", updatedAt: now })
+        .set({ status: "released", creditAppliedCents: 0, updatedAt: now })
         .where(and(eq(batchPaymentsTable.batchId, batch.id), eq(batchPaymentsTable.status, "authorized")))
         .returning();
+      if ((batch.creditAppliedCents ?? 0) > 0) {
+        await releaseParentCreditReservationInTx(tx, {
+          parentUserId: batch.parentUserId,
+          batchId: batch.id,
+          amountCents: batch.creditAppliedCents,
+          actorUserId: null,
+          reason: "Released reserved credits after batch expired",
+          idempotencyKey: `batch-${batch.id}-v${batch.activeProposalVersion ?? 1}-expired-credit-release`,
+          currency: batch.currency,
+        });
+        await tx.update(bookingBatchesTable).set({ creditAppliedCents: 0 })
+          .where(eq(bookingBatchesTable.id, batch.id));
+      }
       if (payment) {
         await tx.insert(batchPaymentEventsTable).values({
           paymentId: payment.id, eventType: "released", amountCents: payment.authorizedAmountCents,

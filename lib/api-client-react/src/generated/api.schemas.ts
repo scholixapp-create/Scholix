@@ -663,6 +663,11 @@ export interface BookingBatchInput {
      */
   idempotencyKey: string;
   /**
+     * @minimum 0
+     * @nullable
+     */
+  applyCreditsCents?: number | null;
+  /**
      * @minItems 2
      * @maxItems 20
      */
@@ -783,6 +788,11 @@ export interface CounterProposeBookingBatchInput {
      */
   bulkHourlyRateCents?: number | null;
   /**
+     * @minimum 0
+     * @nullable
+     */
+  applyCreditsCents?: number | null;
+  /**
      * @minItems 2
      * @maxItems 20
      */
@@ -792,6 +802,11 @@ export interface CounterProposeBookingBatchInput {
 export interface AcceptBookingBatchInput {
   /** @minimum 1 */
   expectedProposalVersion: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  applyCreditsCents?: number | null;
 }
 
 export interface DeclineBookingBatchInput {
@@ -883,8 +898,351 @@ export interface BookingBatch {
   createdAt: string;
   /** @nullable */
   paymentStatus: string | null;
+  creditAppliedCents: number;
+  cardAmountCents: number;
   proposal: BookingBatchProposal;
   proposals: BookingBatchProposal[];
+}
+
+export type ParentCreditLedgerEntryEntryType = typeof ParentCreditLedgerEntryEntryType[keyof typeof ParentCreditLedgerEntryEntryType];
+
+
+export const ParentCreditLedgerEntryEntryType = {
+  issued: 'issued',
+  reserved: 'reserved',
+  reservation_released: 'reservation_released',
+  redeemed: 'redeemed',
+  restored: 'restored',
+  admin_adjustment: 'admin_adjustment',
+} as const;
+
+export interface ParentCreditLedgerEntry {
+  id: number;
+  entryType: ParentCreditLedgerEntryEntryType;
+  amountCents: number;
+  currency: string;
+  /** @nullable */
+  reason: string | null;
+  /** @nullable */
+  batchId: number | null;
+  /** @nullable */
+  sessionId: number | null;
+  /** @nullable */
+  paymentId: number | null;
+  /** @nullable */
+  actorUserId: number | null;
+  /** @nullable */
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface ParentCreditSummary {
+  availableCents: number;
+  reservedCents: number;
+  currency: string;
+  entries: ParentCreditLedgerEntry[];
+}
+
+export type SessionNoShowDisputeStatus = typeof SessionNoShowDisputeStatus[keyof typeof SessionNoShowDisputeStatus];
+
+
+export const SessionNoShowDisputeStatus = {
+  open: 'open',
+  upheld_no_show: 'upheld_no_show',
+  overturned_credit: 'overturned_credit',
+  overturned_refund: 'overturned_refund',
+} as const;
+
+export interface SessionNoShowDispute {
+  id: number;
+  sessionId: number;
+  batchId: number;
+  parentUserId: number;
+  status: SessionNoShowDisputeStatus;
+  parentReason: string;
+  /** @nullable */
+  adminResolutionNotes: string | null;
+  /** @nullable */
+  resolvedByUserId: number | null;
+  /** @nullable */
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export type SessionRescheduleRequestProposerRole = typeof SessionRescheduleRequestProposerRole[keyof typeof SessionRescheduleRequestProposerRole];
+
+
+export const SessionRescheduleRequestProposerRole = {
+  parent: 'parent',
+  tutor: 'tutor',
+} as const;
+
+export type SessionRescheduleRequestStatus = typeof SessionRescheduleRequestStatus[keyof typeof SessionRescheduleRequestStatus];
+
+
+export const SessionRescheduleRequestStatus = {
+  pending: 'pending',
+  accepted: 'accepted',
+  declined: 'declined',
+  cancelled: 'cancelled',
+} as const;
+
+export interface SessionRescheduleRequest {
+  id: number;
+  sessionId: number;
+  batchId: number;
+  proposerRole: SessionRescheduleRequestProposerRole;
+  previousScheduledAt: string;
+  proposedScheduledAt: string;
+  durationMinutes: number;
+  status: SessionRescheduleRequestStatus;
+  /** @nullable */
+  reason: string | null;
+  /** @nullable */
+  respondedAt: string | null;
+  createdAt: string;
+}
+
+export interface ConfirmedBatchLessonSnapshot {
+  ordinaryPriceCents: number;
+  parentSavingsCents: number;
+  bulkPriceCents: number;
+  normalCommissionRateBps: number;
+  effectiveCommissionRateBps: number;
+  commissionTier: string;
+  commissionExempt: boolean;
+  scholixCommissionCents: number;
+  tutorEarningsCents: number;
+}
+
+export type ConfirmedBatchLessonLessonMode = typeof ConfirmedBatchLessonLessonMode[keyof typeof ConfirmedBatchLessonLessonMode];
+
+
+export const ConfirmedBatchLessonLessonMode = {
+  online: 'online',
+  in_person: 'in_person',
+} as const;
+
+export interface ConfirmedBatchLesson {
+  id: number;
+  batchPosition: number;
+  subject: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  lessonMode: ConfirmedBatchLessonLessonMode;
+  status: string;
+  /** @nullable */
+  cancellationReason: string | null;
+  snapshot: ConfirmedBatchLessonSnapshot | null;
+  dispute: SessionNoShowDispute | null;
+  pendingReschedule: SessionRescheduleRequest | null;
+}
+
+export interface CancelBatchLessonInput {
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  reason?: string | null;
+}
+
+export type BatchLessonActionResultClassification = typeof BatchLessonActionResultClassification[keyof typeof BatchLessonActionResultClassification];
+
+
+export const BatchLessonActionResultClassification = {
+  parent_early_cancel: 'parent_early_cancel',
+  parent_late_cancel: 'parent_late_cancel',
+  tutor_cancel: 'tutor_cancel',
+  no_show: 'no_show',
+} as const;
+
+export interface BatchLessonActionResult {
+  sessionId: number;
+  batchId: number;
+  status: string;
+  classification: BatchLessonActionResultClassification;
+  creditIssuedCents: number;
+  creditRestoredCents: number;
+  cardRefundedCents: number;
+  tutorEarningsCents: number;
+  scholixCommissionCents: number;
+}
+
+export interface DisputeNoShowInput {
+  /**
+     * @minLength 5
+     * @maxLength 1000
+     */
+  reason: string;
+}
+
+export interface CreateBatchRescheduleInput {
+  /** ISO date-time with explicit timezone */
+  proposedScheduledAt: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  reason?: string | null;
+}
+
+export type RespondBatchRescheduleInputDecision = typeof RespondBatchRescheduleInputDecision[keyof typeof RespondBatchRescheduleInputDecision];
+
+
+export const RespondBatchRescheduleInputDecision = {
+  accept: 'accept',
+  decline: 'decline',
+} as const;
+
+export interface RespondBatchRescheduleInput {
+  decision: RespondBatchRescheduleInputDecision;
+}
+
+export type AdminCreditAdjustmentInputEntryType = typeof AdminCreditAdjustmentInputEntryType[keyof typeof AdminCreditAdjustmentInputEntryType];
+
+
+export const AdminCreditAdjustmentInputEntryType = {
+  issued: 'issued',
+  restored: 'restored',
+  admin_adjustment: 'admin_adjustment',
+} as const;
+
+export interface AdminCreditAdjustmentInput {
+  /** @minimum 1 */
+  parentUserId: number;
+  amountCents: number;
+  entryType: AdminCreditAdjustmentInputEntryType;
+  /**
+     * @minLength 3
+     * @maxLength 500
+     */
+  reason: string;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  batchId?: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  sessionId?: number | null;
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  idempotencyKey: string;
+}
+
+export interface AdminBatchRefundInput {
+  /** @minimum 1 */
+  amountCents: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  sessionId?: number | null;
+  /**
+     * @minLength 3
+     * @maxLength 500
+     */
+  reason: string;
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  idempotencyKey: string;
+}
+
+export interface AdminBatchRefundResponse {
+  id: number;
+  batchId: number;
+  /** @nullable */
+  sessionId: number | null;
+  amountCents: number;
+  currency: string;
+  status: string;
+  reason: string;
+  createdAt: string;
+}
+
+export type AdminResolveDisputeInputResolution = typeof AdminResolveDisputeInputResolution[keyof typeof AdminResolveDisputeInputResolution];
+
+
+export const AdminResolveDisputeInputResolution = {
+  upheld_no_show: 'upheld_no_show',
+  overturned_credit: 'overturned_credit',
+  overturned_refund: 'overturned_refund',
+} as const;
+
+export interface AdminResolveDisputeInput {
+  resolution: AdminResolveDisputeInputResolution;
+  /**
+     * @minLength 3
+     * @maxLength 1000
+     */
+  notes: string;
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  idempotencyKey: string;
+}
+
+export type AdminBatchAdjustmentInputAdjustmentType = typeof AdminBatchAdjustmentInputAdjustmentType[keyof typeof AdminBatchAdjustmentInputAdjustmentType];
+
+
+export const AdminBatchAdjustmentInputAdjustmentType = {
+  refund: 'refund',
+  parent_credit: 'parent_credit',
+  tutor_earning: 'tutor_earning',
+  commission: 'commission',
+  processing_cost: 'processing_cost',
+  admin_adjustment: 'admin_adjustment',
+} as const;
+
+export interface AdminBatchAdjustmentInput {
+  adjustmentType: AdminBatchAdjustmentInputAdjustmentType;
+  amountCents: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  sessionId?: number | null;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  correctedCancellationReason?: string | null;
+  /**
+     * @minLength 3
+     * @maxLength 500
+     */
+  reason: string;
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  idempotencyKey: string;
+}
+
+export interface AdminBatchAdjustment {
+  id: number;
+  batchId: number;
+  /** @nullable */
+  sessionId: number | null;
+  adjustmentType: string;
+  amountCents: number;
+  currency: string;
+  reason: string;
+  /** @nullable */
+  actorUserId: number | null;
+  createdAt: string;
+}
+
+export interface AdminBatchControlsSummary {
+  disputes: SessionNoShowDispute[];
+  adjustments: AdminBatchAdjustment[];
 }
 
 /**

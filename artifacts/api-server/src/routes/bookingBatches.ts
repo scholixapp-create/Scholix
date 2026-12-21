@@ -3,17 +3,35 @@ import {
   AcceptBookingBatchBody,
   AcceptBookingBatchParams,
   AcceptBookingBatchResponse,
+  CancelBatchLessonBody,
+  CancelBatchLessonParams,
+  CancelBatchLessonResponse,
   CounterProposeBookingBatchBody,
   CounterProposeBookingBatchParams,
   CounterProposeBookingBatchResponse,
+  CreateBatchLessonRescheduleBody,
+  CreateBatchLessonRescheduleParams,
+  CreateBatchLessonRescheduleResponse,
   CreateBookingBatchBody,
   CreateBookingBatchResponse,
   DeclineBookingBatchBody,
   DeclineBookingBatchParams,
   DeclineBookingBatchResponse,
+  DisputeBatchLessonNoShowBody,
+  DisputeBatchLessonNoShowParams,
+  DisputeBatchLessonNoShowResponse,
   GetBookingBatchParams,
   GetBookingBatchResponse,
+  GetParentCreditsResponse,
   ListBookingBatchesResponse,
+  ListBookingBatchLessonsParams,
+  ListBookingBatchLessonsResponse,
+  RecordBatchLessonNoShowBody,
+  RecordBatchLessonNoShowParams,
+  RecordBatchLessonNoShowResponse,
+  RespondBatchLessonRescheduleBody,
+  RespondBatchLessonRescheduleParams,
+  RespondBatchLessonRescheduleResponse,
 } from "@workspace/api-zod";
 import { requireAuth, type AuthRequest } from "../lib/authMiddleware";
 import { BookingError } from "../lib/scheduling";
@@ -25,6 +43,15 @@ import {
   getBookingBatch,
   listBookingBatches,
 } from "../lib/batchBooking";
+import { getParentCreditsSummary } from "../lib/batchCredits";
+import {
+  cancelConfirmedBatchLesson,
+  createBatchLessonReschedule,
+  disputeBatchLessonNoShow,
+  listConfirmedBatchLessons,
+  recordBatchLessonNoShow,
+  respondBatchLessonReschedule,
+} from "../lib/batchPostConfirmation";
 
 const router = Router();
 
@@ -113,6 +140,129 @@ router.post("/booking-batches/:batchId/counter-proposals", requireAuth, async (r
     }
     const batch = await counterProposeBookingBatch((req as AuthRequest).user, params.data.batchId, body.data);
     res.status(201).json(CounterProposeBookingBatchResponse.parse(batch));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.get("/parent/credits", requireAuth, async (req, res) => {
+  try {
+    const summary = await getParentCreditsSummary((req as AuthRequest).user);
+    res.json(GetParentCreditsResponse.parse(summary));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.get("/booking-batches/:batchId/lessons", requireAuth, async (req, res) => {
+  try {
+    const params = ListBookingBatchLessonsParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: "Invalid batch ID" });
+      return;
+    }
+    const lessons = await listConfirmedBatchLessons((req as AuthRequest).user, params.data.batchId);
+    res.json(ListBookingBatchLessonsResponse.parse(lessons));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.post("/booking-batches/:batchId/sessions/:sessionId/cancel", requireAuth, async (req, res) => {
+  try {
+    const params = CancelBatchLessonParams.safeParse(req.params);
+    const body = CancelBatchLessonBody.safeParse(req.body ?? {});
+    if (!params.success || !body.success) {
+      res.status(400).json({ error: "Provide a valid batch ID and session ID" });
+      return;
+    }
+    const result = await cancelConfirmedBatchLesson(
+      (req as AuthRequest).user,
+      params.data.batchId,
+      params.data.sessionId,
+      body.data.reason,
+    );
+    res.json(CancelBatchLessonResponse.parse(result));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.post("/booking-batches/:batchId/sessions/:sessionId/no-show", requireAuth, async (req, res) => {
+  try {
+    const params = RecordBatchLessonNoShowParams.safeParse(req.params);
+    const body = RecordBatchLessonNoShowBody.safeParse(req.body ?? {});
+    if (!params.success || !body.success) {
+      res.status(400).json({ error: "Provide a valid batch ID and session ID" });
+      return;
+    }
+    const result = await recordBatchLessonNoShow(
+      (req as AuthRequest).user,
+      params.data.batchId,
+      params.data.sessionId,
+      body.data.reason,
+    );
+    res.json(RecordBatchLessonNoShowResponse.parse(result));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.post("/booking-batches/:batchId/sessions/:sessionId/dispute-no-show", requireAuth, async (req, res) => {
+  try {
+    const params = DisputeBatchLessonNoShowParams.safeParse(req.params);
+    const body = DisputeBatchLessonNoShowBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      res.status(400).json({ error: "Provide a clear dispute reason (at least 5 characters)" });
+      return;
+    }
+    const dispute = await disputeBatchLessonNoShow(
+      (req as AuthRequest).user,
+      params.data.batchId,
+      params.data.sessionId,
+      body.data.reason,
+    );
+    res.status(201).json(DisputeBatchLessonNoShowResponse.parse(dispute));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.post("/booking-batches/:batchId/sessions/:sessionId/reschedule-requests", requireAuth, async (req, res) => {
+  try {
+    const params = CreateBatchLessonRescheduleParams.safeParse(req.params);
+    const body = CreateBatchLessonRescheduleBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      res.status(400).json({ error: "Provide a valid proposed date and time with timezone" });
+      return;
+    }
+    const created = await createBatchLessonReschedule(
+      (req as AuthRequest).user,
+      params.data.batchId,
+      params.data.sessionId,
+      body.data,
+    );
+    res.status(201).json(CreateBatchLessonRescheduleResponse.parse(created));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.post("/booking-batches/:batchId/reschedule-requests/:requestId/respond", requireAuth, async (req, res) => {
+  try {
+    const params = RespondBatchLessonRescheduleParams.safeParse(req.params);
+    const body = RespondBatchLessonRescheduleBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      res.status(400).json({ error: "Provide a valid reschedule request ID and decision (accept or decline)" });
+      return;
+    }
+    const updated = await respondBatchLessonReschedule(
+      (req as AuthRequest).user,
+      params.data.batchId,
+      params.data.requestId,
+      body.data.decision,
+    );
+    res.json(RespondBatchLessonRescheduleResponse.parse(updated));
   } catch (error) {
     respondToError(error, res);
   }

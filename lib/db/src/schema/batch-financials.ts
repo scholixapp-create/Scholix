@@ -72,9 +72,13 @@ export const parentCreditLedgerTable = pgTable("parent_credit_ledger", {
   parentUserId: integer("parent_user_id").notNull().references(() => usersTable.id, { onDelete: "restrict" }),
   batchId: integer("batch_id").references(() => bookingBatchesTable.id, { onDelete: "restrict" }),
   sessionId: integer("session_id").references(() => sessionsTable.id, { onDelete: "restrict" }),
+  paymentId: integer("payment_id").references(() => batchPaymentsTable.id, { onDelete: "restrict" }),
   entryType: text("entry_type").notNull(),
   amountCents: integer("amount_cents").notNull(),
   currency: text("currency").notNull().default("AUD"),
+  reason: text("reason"),
+  actorUserId: integer("actor_user_id"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
   idempotencyKey: text("idempotency_key").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
@@ -237,4 +241,44 @@ export const tutorPayoutTransferEventsTable = pgTable("tutor_payout_transfer_eve
 }, (table) => [
   index("tutor_payout_transfer_events_transfer_idx").on(table.transferId, table.createdAt),
   check("tutor_payout_transfer_events_type_check", sql`${table.eventType} IN ('initiated', 'succeeded', 'failed', 'reversed')`),
+]);
+
+export const sessionRescheduleRequestsTable = pgTable("session_reschedule_requests", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").notNull().references(() => sessionsTable.id, { onDelete: "restrict" }),
+  batchId: integer("batch_id").notNull().references(() => bookingBatchesTable.id, { onDelete: "restrict" }),
+  proposerUserId: integer("proposer_user_id").notNull(),
+  proposerRole: text("proposer_role").notNull(),
+  previousScheduledAt: timestamp("previous_scheduled_at", { withTimezone: true }).notNull(),
+  proposedScheduledAt: timestamp("proposed_scheduled_at", { withTimezone: true }).notNull(),
+  durationMinutes: integer("duration_minutes").notNull(),
+  status: text("status").notNull().default("pending"),
+  reason: text("reason"),
+  respondedByUserId: integer("responded_by_user_id"),
+  respondedAt: timestamp("responded_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("session_reschedule_requests_session_idx").on(table.sessionId, table.createdAt),
+  index("session_reschedule_requests_batch_idx").on(table.batchId, table.createdAt),
+  uniqueIndex("session_reschedule_requests_pending_uidx").on(table.sessionId).where(sql`${table.status} = 'pending'`),
+  check("session_reschedule_requests_proposer_role_check", sql`${table.proposerRole} IN ('parent', 'tutor')`),
+  check("session_reschedule_requests_status_check", sql`${table.status} IN ('pending', 'accepted', 'declined', 'cancelled')`),
+  check("session_reschedule_requests_duration_check", sql`${table.durationMinutes} >= 15 AND ${table.durationMinutes} <= 480`),
+]);
+
+export const sessionNoShowDisputesTable = pgTable("session_no_show_disputes", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").notNull().references(() => sessionsTable.id, { onDelete: "restrict" }),
+  batchId: integer("batch_id").notNull().references(() => bookingBatchesTable.id, { onDelete: "restrict" }),
+  parentUserId: integer("parent_user_id").notNull().references(() => usersTable.id, { onDelete: "restrict" }),
+  status: text("status").notNull().default("open"),
+  parentReason: text("parent_reason").notNull(),
+  adminResolutionNotes: text("admin_resolution_notes"),
+  resolvedByUserId: integer("resolved_by_user_id"),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("session_no_show_disputes_batch_idx").on(table.batchId, table.createdAt),
+  uniqueIndex("session_no_show_disputes_open_session_uidx").on(table.sessionId).where(sql`${table.status} = 'open'`),
+  check("session_no_show_disputes_status_check", sql`${table.status} IN ('open', 'upheld_no_show', 'overturned_credit', 'overturned_refund')`),
 ]);

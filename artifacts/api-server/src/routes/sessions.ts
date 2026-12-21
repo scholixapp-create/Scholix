@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { lockBookableStudent } from "../lib/accountRemoval";
-import { db, sessionsTable, tutorsTable, usersTable, studentsTable, invoicesTable, paymentsTable, reviewsTable, tutorRelationshipsTable } from "@workspace/db";
+import { db, sessionsTable, tutorsTable, usersTable, studentsTable, invoicesTable, paymentsTable, reviewsTable, tutorRelationshipsTable, sessionFinancialSnapshotsTable, tutorEarningsLedgerTable } from "@workspace/db";
 import { eq, and, ne, inArray, count } from "drizzle-orm";
 import { CreateSessionBody, ListSessionsQueryParams, DecideSessionRequestBody } from "@workspace/api-zod";
 import { createNotification } from "../lib/notify";
@@ -543,12 +543,41 @@ router.post("/sessions/:sessionId/complete", requireAuth, async (req, res) => {
     res.status(409).json({ error: "This session has already been updated" }); return;
   }
 
-  const commResult = await calculateCommission(
-    updated.tutorId,
-    updated.studentId,
-    sessionId,
-    updated.totalAmount
-  );
+  const [snapshot] = await db
+    .select()
+    .from(sessionFinancialSnapshotsTable)
+    .where(eq(sessionFinancialSnapshotsTable.sessionId, sessionId))
+    .limit(1);
+
+  const commResult: CommissionResult = snapshot
+    ? {
+        commissionRate: snapshot.effectiveCommissionRateBps / 10_000,
+        platformCommission: snapshot.scholixCommissionCents / 100,
+        tutorEarnings: snapshot.tutorEarningsCents / 100,
+        tier: snapshot.commissionTier,
+        isCommissionFree: snapshot.commissionExempt,
+      }
+    : await calculateCommission(
+        updated.tutorId,
+        updated.studentId,
+        sessionId,
+        updated.totalAmount,
+      );
+
+  if (snapshot && snapshot.tutorEarningsCents > 0) {
+    await db
+      .insert(tutorEarningsLedgerTable)
+      .values({
+        tutorId: updated.tutorId,
+        batchId: snapshot.batchId,
+        sessionId,
+        entryType: "lesson_earned",
+        amountCents: snapshot.tutorEarningsCents,
+        currency: snapshot.currency,
+        idempotencyKey: `session-${sessionId}-lesson-earned`,
+      })
+      .onConflictDoNothing();
+  }
 
   // Store isCommissionFree on the session
   if (commResult.isCommissionFree) {

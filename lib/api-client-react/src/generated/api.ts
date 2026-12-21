@@ -28,8 +28,15 @@ import type {
   AcceptBookingBatchInput,
   AccountDeletionRequest,
   AccountRemovalResult,
+  AdminBatchAdjustment,
+  AdminBatchAdjustmentInput,
+  AdminBatchControlsSummary,
+  AdminBatchRefundInput,
+  AdminBatchRefundResponse,
+  AdminCreditAdjustmentInput,
   AdminInformationRequestInput,
   AdminListUsersParams,
+  AdminResolveDisputeInput,
   AdminStats,
   AdminUser,
   AdminUserDetail,
@@ -40,14 +47,19 @@ import type {
   AuthResponse,
   AvailabilitySlot,
   AvailableSlotsResponse,
+  BatchLessonActionResult,
   BookingBatch,
   BookingBatchInput,
+  CancelBatchLessonInput,
+  ConfirmedBatchLesson,
   CounterProposeBookingBatchInput,
+  CreateBatchRescheduleInput,
   CreateSessionBody,
   CreateSessionReviewBody,
   CreateStudentBody,
   DeclineBookingBatchInput,
   DeletionRequestDecision,
+  DisputeNoShowInput,
   EducationDecision,
   EducationProposal,
   ErrorResponse,
@@ -62,6 +74,8 @@ import type {
   LoginBody,
   OtpChallengeResponse,
   OtpResendResponse,
+  ParentCreditLedgerEntry,
+  ParentCreditSummary,
   ParentInformationRequest,
   ParentInformationResponseInput,
   ParentIntake,
@@ -70,8 +84,11 @@ import type {
   Payment,
   PromotionActionUpdate,
   ResendOtpBody,
+  RespondBatchRescheduleInput,
   Session,
   SessionDecisionInput,
+  SessionNoShowDispute,
+  SessionRescheduleRequest,
   SessionReview,
   SessionReviewState,
   SessionSummary,
@@ -4265,6 +4282,1119 @@ export const useCounterProposeBookingBatch = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCounterProposeBookingBatchMutationOptions(options), queryClient);
+    }
+
+export const getGetParentCreditsUrl = () => {
+
+
+
+
+  return `/api/parent/credits`
+}
+
+/**
+ * @summary Get authenticated parent credit balance and immutable credit ledger
+ */
+export const getParentCredits = async ( options?: Parameters<typeof customFetch>[1]): Promise<ParentCreditSummary> => {
+
+  return customFetch<ParentCreditSummary>(getGetParentCreditsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetParentCreditsQueryKey = () => {
+    return [
+    `/api/parent/credits`
+    ] as const;
+    }
+
+
+export const getGetParentCreditsQueryOptions = <TData = Awaited<ReturnType<typeof getParentCredits>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getParentCredits>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetParentCreditsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getParentCredits>>> = ({ signal }) => getParentCredits({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getParentCredits>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetParentCreditsQueryResult = NonNullable<Awaited<ReturnType<typeof getParentCredits>>>
+export type GetParentCreditsQueryError = ErrorType<void>
+
+
+export function useGetParentCredits<TData = Awaited<ReturnType<typeof getParentCredits>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getParentCredits>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getParentCredits>>,
+          TError,
+          Awaited<ReturnType<typeof getParentCredits>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetParentCredits<TData = Awaited<ReturnType<typeof getParentCredits>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getParentCredits>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getParentCredits>>,
+          TError,
+          Awaited<ReturnType<typeof getParentCredits>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetParentCredits<TData = Awaited<ReturnType<typeof getParentCredits>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getParentCredits>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get authenticated parent credit balance and immutable credit ledger
+ */
+
+export function useGetParentCredits<TData = Awaited<ReturnType<typeof getParentCredits>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getParentCredits>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetParentCreditsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListBookingBatchLessonsUrl = (batchId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}/lessons`
+}
+
+/**
+ * @summary List individual lessons, financial snapshots, disputes, and reschedule requests for a batch
+ */
+export const listBookingBatchLessons = async (batchId: number, options?: Parameters<typeof customFetch>[1]): Promise<ConfirmedBatchLesson[]> => {
+
+  return customFetch<ConfirmedBatchLesson[]>(getListBookingBatchLessonsUrl(batchId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBookingBatchLessonsQueryKey = (batchId: number,) => {
+    return [
+    `/api/booking-batches/${batchId}/lessons`
+    ] as const;
+    }
+
+
+export const getListBookingBatchLessonsQueryOptions = <TData = Awaited<ReturnType<typeof listBookingBatchLessons>>, TError = ErrorType<void>>(batchId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatchLessons>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBookingBatchLessonsQueryKey(batchId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBookingBatchLessons>>> = ({ signal }) => listBookingBatchLessons(batchId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: batchId !== null && batchId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBookingBatchLessons>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBookingBatchLessonsQueryResult = NonNullable<Awaited<ReturnType<typeof listBookingBatchLessons>>>
+export type ListBookingBatchLessonsQueryError = ErrorType<void>
+
+
+export function useListBookingBatchLessons<TData = Awaited<ReturnType<typeof listBookingBatchLessons>>, TError = ErrorType<void>>(
+ batchId: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatchLessons>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBookingBatchLessons>>,
+          TError,
+          Awaited<ReturnType<typeof listBookingBatchLessons>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBookingBatchLessons<TData = Awaited<ReturnType<typeof listBookingBatchLessons>>, TError = ErrorType<void>>(
+ batchId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatchLessons>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBookingBatchLessons>>,
+          TError,
+          Awaited<ReturnType<typeof listBookingBatchLessons>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBookingBatchLessons<TData = Awaited<ReturnType<typeof listBookingBatchLessons>>, TError = ErrorType<void>>(
+ batchId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatchLessons>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List individual lessons, financial snapshots, disputes, and reschedule requests for a batch
+ */
+
+export function useListBookingBatchLessons<TData = Awaited<ReturnType<typeof listBookingBatchLessons>>, TError = ErrorType<void>>(
+ batchId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBookingBatchLessons>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBookingBatchLessonsQueryOptions(batchId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCancelBatchLessonUrl = (batchId: number,
+    sessionId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}/sessions/${sessionId}/cancel`
+}
+
+/**
+ * @summary Cancel an individual confirmed lesson within a batch
+ */
+export const cancelBatchLesson = async (batchId: number,
+    sessionId: number,
+    cancelBatchLessonInput?: CancelBatchLessonInput, options?: Parameters<typeof customFetch>[1]): Promise<BatchLessonActionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BatchLessonActionResult>(getCancelBatchLessonUrl(batchId,sessionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cancelBatchLessonInput)
+  }
+);}
+
+
+
+
+
+export const getCancelBatchLessonMutationKey = () => ['cancelBatchLesson'] as const;
+
+export const getCancelBatchLessonMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelBatchLesson>>, TError,CancelBatchLessonMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelBatchLesson>>, TError,CancelBatchLessonMutationVariables, TContext> => {
+
+const mutationKey = getCancelBatchLessonMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelBatchLesson>>, CancelBatchLessonMutationVariables> = (props) => {
+          const {batchId,sessionId,data} = props ?? {};
+
+          return  cancelBatchLesson(batchId,sessionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelBatchLessonMutationResult = NonNullable<Awaited<ReturnType<typeof cancelBatchLesson>>>
+    export type CancelBatchLessonMutationBody = BodyType<CancelBatchLessonInput> | undefined
+    export type CancelBatchLessonMutationError = ErrorType<void>
+    export type CancelBatchLessonMutationVariables = {batchId: number;sessionId: number;data?: BodyType<CancelBatchLessonInput>}
+
+    /**
+ * @summary Cancel an individual confirmed lesson within a batch
+ */
+export const useCancelBatchLesson = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelBatchLesson>>, TError,CancelBatchLessonMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelBatchLesson>>,
+        TError,
+        CancelBatchLessonMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelBatchLessonMutationOptions(options), queryClient);
+    }
+
+export const getRecordBatchLessonNoShowUrl = (batchId: number,
+    sessionId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}/sessions/${sessionId}/no-show`
+}
+
+/**
+ * @summary Record a parent/student no-show for an individual confirmed batch lesson (tutor or admin)
+ */
+export const recordBatchLessonNoShow = async (batchId: number,
+    sessionId: number,
+    cancelBatchLessonInput?: CancelBatchLessonInput, options?: Parameters<typeof customFetch>[1]): Promise<BatchLessonActionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BatchLessonActionResult>(getRecordBatchLessonNoShowUrl(batchId,sessionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cancelBatchLessonInput)
+  }
+);}
+
+
+
+
+
+export const getRecordBatchLessonNoShowMutationKey = () => ['recordBatchLessonNoShow'] as const;
+
+export const getRecordBatchLessonNoShowMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordBatchLessonNoShow>>, TError,RecordBatchLessonNoShowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordBatchLessonNoShow>>, TError,RecordBatchLessonNoShowMutationVariables, TContext> => {
+
+const mutationKey = getRecordBatchLessonNoShowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordBatchLessonNoShow>>, RecordBatchLessonNoShowMutationVariables> = (props) => {
+          const {batchId,sessionId,data} = props ?? {};
+
+          return  recordBatchLessonNoShow(batchId,sessionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordBatchLessonNoShowMutationResult = NonNullable<Awaited<ReturnType<typeof recordBatchLessonNoShow>>>
+    export type RecordBatchLessonNoShowMutationBody = BodyType<CancelBatchLessonInput> | undefined
+    export type RecordBatchLessonNoShowMutationError = ErrorType<void>
+    export type RecordBatchLessonNoShowMutationVariables = {batchId: number;sessionId: number;data?: BodyType<CancelBatchLessonInput>}
+
+    /**
+ * @summary Record a parent/student no-show for an individual confirmed batch lesson (tutor or admin)
+ */
+export const useRecordBatchLessonNoShow = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordBatchLessonNoShow>>, TError,RecordBatchLessonNoShowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recordBatchLessonNoShow>>,
+        TError,
+        RecordBatchLessonNoShowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordBatchLessonNoShowMutationOptions(options), queryClient);
+    }
+
+export const getDisputeBatchLessonNoShowUrl = (batchId: number,
+    sessionId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}/sessions/${sessionId}/dispute-no-show`
+}
+
+/**
+ * @summary Submit a parent dispute against a recorded no-show
+ */
+export const disputeBatchLessonNoShow = async (batchId: number,
+    sessionId: number,
+    disputeNoShowInput: DisputeNoShowInput, options?: Parameters<typeof customFetch>[1]): Promise<SessionNoShowDispute> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SessionNoShowDispute>(getDisputeBatchLessonNoShowUrl(batchId,sessionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(disputeNoShowInput)
+  }
+);}
+
+
+
+
+
+export const getDisputeBatchLessonNoShowMutationKey = () => ['disputeBatchLessonNoShow'] as const;
+
+export const getDisputeBatchLessonNoShowMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disputeBatchLessonNoShow>>, TError,DisputeBatchLessonNoShowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disputeBatchLessonNoShow>>, TError,DisputeBatchLessonNoShowMutationVariables, TContext> => {
+
+const mutationKey = getDisputeBatchLessonNoShowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disputeBatchLessonNoShow>>, DisputeBatchLessonNoShowMutationVariables> = (props) => {
+          const {batchId,sessionId,data} = props ?? {};
+
+          return  disputeBatchLessonNoShow(batchId,sessionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisputeBatchLessonNoShowMutationResult = NonNullable<Awaited<ReturnType<typeof disputeBatchLessonNoShow>>>
+    export type DisputeBatchLessonNoShowMutationBody = BodyType<DisputeNoShowInput>
+    export type DisputeBatchLessonNoShowMutationError = ErrorType<void>
+    export type DisputeBatchLessonNoShowMutationVariables = {batchId: number;sessionId: number;data: BodyType<DisputeNoShowInput>}
+
+    /**
+ * @summary Submit a parent dispute against a recorded no-show
+ */
+export const useDisputeBatchLessonNoShow = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disputeBatchLessonNoShow>>, TError,DisputeBatchLessonNoShowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof disputeBatchLessonNoShow>>,
+        TError,
+        DisputeBatchLessonNoShowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDisputeBatchLessonNoShowMutationOptions(options), queryClient);
+    }
+
+export const getCreateBatchLessonRescheduleUrl = (batchId: number,
+    sessionId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}/sessions/${sessionId}/reschedule-requests`
+}
+
+/**
+ * @summary Propose a mutually agreed date/time reschedule for a confirmed batch lesson (preserves duration and price)
+ */
+export const createBatchLessonReschedule = async (batchId: number,
+    sessionId: number,
+    createBatchRescheduleInput: CreateBatchRescheduleInput, options?: Parameters<typeof customFetch>[1]): Promise<SessionRescheduleRequest> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SessionRescheduleRequest>(getCreateBatchLessonRescheduleUrl(batchId,sessionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createBatchRescheduleInput)
+  }
+);}
+
+
+
+
+
+export const getCreateBatchLessonRescheduleMutationKey = () => ['createBatchLessonReschedule'] as const;
+
+export const getCreateBatchLessonRescheduleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBatchLessonReschedule>>, TError,CreateBatchLessonRescheduleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBatchLessonReschedule>>, TError,CreateBatchLessonRescheduleMutationVariables, TContext> => {
+
+const mutationKey = getCreateBatchLessonRescheduleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBatchLessonReschedule>>, CreateBatchLessonRescheduleMutationVariables> = (props) => {
+          const {batchId,sessionId,data} = props ?? {};
+
+          return  createBatchLessonReschedule(batchId,sessionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBatchLessonRescheduleMutationResult = NonNullable<Awaited<ReturnType<typeof createBatchLessonReschedule>>>
+    export type CreateBatchLessonRescheduleMutationBody = BodyType<CreateBatchRescheduleInput>
+    export type CreateBatchLessonRescheduleMutationError = ErrorType<void>
+    export type CreateBatchLessonRescheduleMutationVariables = {batchId: number;sessionId: number;data: BodyType<CreateBatchRescheduleInput>}
+
+    /**
+ * @summary Propose a mutually agreed date/time reschedule for a confirmed batch lesson (preserves duration and price)
+ */
+export const useCreateBatchLessonReschedule = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBatchLessonReschedule>>, TError,CreateBatchLessonRescheduleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createBatchLessonReschedule>>,
+        TError,
+        CreateBatchLessonRescheduleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateBatchLessonRescheduleMutationOptions(options), queryClient);
+    }
+
+export const getRespondBatchLessonRescheduleUrl = (batchId: number,
+    requestId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}/reschedule-requests/${requestId}/respond`
+}
+
+/**
+ * @summary Accept or decline a pending post-confirmation lesson reschedule request
+ */
+export const respondBatchLessonReschedule = async (batchId: number,
+    requestId: number,
+    respondBatchRescheduleInput: RespondBatchRescheduleInput, options?: Parameters<typeof customFetch>[1]): Promise<SessionRescheduleRequest> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SessionRescheduleRequest>(getRespondBatchLessonRescheduleUrl(batchId,requestId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(respondBatchRescheduleInput)
+  }
+);}
+
+
+
+
+
+export const getRespondBatchLessonRescheduleMutationKey = () => ['respondBatchLessonReschedule'] as const;
+
+export const getRespondBatchLessonRescheduleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondBatchLessonReschedule>>, TError,RespondBatchLessonRescheduleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof respondBatchLessonReschedule>>, TError,RespondBatchLessonRescheduleMutationVariables, TContext> => {
+
+const mutationKey = getRespondBatchLessonRescheduleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof respondBatchLessonReschedule>>, RespondBatchLessonRescheduleMutationVariables> = (props) => {
+          const {batchId,requestId,data} = props ?? {};
+
+          return  respondBatchLessonReschedule(batchId,requestId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RespondBatchLessonRescheduleMutationResult = NonNullable<Awaited<ReturnType<typeof respondBatchLessonReschedule>>>
+    export type RespondBatchLessonRescheduleMutationBody = BodyType<RespondBatchRescheduleInput>
+    export type RespondBatchLessonRescheduleMutationError = ErrorType<void>
+    export type RespondBatchLessonRescheduleMutationVariables = {batchId: number;requestId: number;data: BodyType<RespondBatchRescheduleInput>}
+
+    /**
+ * @summary Accept or decline a pending post-confirmation lesson reschedule request
+ */
+export const useRespondBatchLessonReschedule = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondBatchLessonReschedule>>, TError,RespondBatchLessonRescheduleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof respondBatchLessonReschedule>>,
+        TError,
+        RespondBatchLessonRescheduleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRespondBatchLessonRescheduleMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminBatchControlsUrl = () => {
+
+
+
+
+  return `/api/admin/batch-controls`
+}
+
+/**
+ * @summary List no-show disputes and recent batch financial adjustments (admin only)
+ */
+export const getAdminBatchControls = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminBatchControlsSummary> => {
+
+  return customFetch<AdminBatchControlsSummary>(getGetAdminBatchControlsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminBatchControlsQueryKey = () => {
+    return [
+    `/api/admin/batch-controls`
+    ] as const;
+    }
+
+
+export const getGetAdminBatchControlsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminBatchControls>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminBatchControls>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminBatchControlsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminBatchControls>>> = ({ signal }) => getAdminBatchControls({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminBatchControls>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminBatchControlsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminBatchControls>>>
+export type GetAdminBatchControlsQueryError = ErrorType<void>
+
+
+export function useGetAdminBatchControls<TData = Awaited<ReturnType<typeof getAdminBatchControls>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminBatchControls>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminBatchControls>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminBatchControls>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminBatchControls<TData = Awaited<ReturnType<typeof getAdminBatchControls>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminBatchControls>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminBatchControls>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminBatchControls>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminBatchControls<TData = Awaited<ReturnType<typeof getAdminBatchControls>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminBatchControls>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List no-show disputes and recent batch financial adjustments (admin only)
+ */
+
+export function useGetAdminBatchControls<TData = Awaited<ReturnType<typeof getAdminBatchControls>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminBatchControls>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminBatchControlsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminAdjustParentCreditsUrl = () => {
+
+
+
+
+  return `/api/admin/parent-credits/adjust`
+}
+
+/**
+ * @summary Issue, restore, or adjust parent account credits with audit logging (admin only)
+ */
+export const adminAdjustParentCredits = async (adminCreditAdjustmentInput: AdminCreditAdjustmentInput, options?: Parameters<typeof customFetch>[1]): Promise<ParentCreditLedgerEntry> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ParentCreditLedgerEntry>(getAdminAdjustParentCreditsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminCreditAdjustmentInput)
+  }
+);}
+
+
+
+
+
+export const getAdminAdjustParentCreditsMutationKey = () => ['adminAdjustParentCredits'] as const;
+
+export const getAdminAdjustParentCreditsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAdjustParentCredits>>, TError,AdminAdjustParentCreditsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminAdjustParentCredits>>, TError,AdminAdjustParentCreditsMutationVariables, TContext> => {
+
+const mutationKey = getAdminAdjustParentCreditsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminAdjustParentCredits>>, AdminAdjustParentCreditsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  adminAdjustParentCredits(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminAdjustParentCreditsMutationResult = NonNullable<Awaited<ReturnType<typeof adminAdjustParentCredits>>>
+    export type AdminAdjustParentCreditsMutationBody = BodyType<AdminCreditAdjustmentInput>
+    export type AdminAdjustParentCreditsMutationError = ErrorType<void>
+    export type AdminAdjustParentCreditsMutationVariables = {data: BodyType<AdminCreditAdjustmentInput>}
+
+    /**
+ * @summary Issue, restore, or adjust parent account credits with audit logging (admin only)
+ */
+export const useAdminAdjustParentCredits = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAdjustParentCredits>>, TError,AdminAdjustParentCreditsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminAdjustParentCredits>>,
+        TError,
+        AdminAdjustParentCreditsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminAdjustParentCreditsMutationOptions(options), queryClient);
+    }
+
+export const getAdminRefundBookingBatchUrl = (batchId: number,) => {
+
+
+
+
+  return `/api/admin/booking-batches/${batchId}/refund`
+}
+
+/**
+ * @summary Authorize a full or partial simulated refund for a batch or lesson (admin only)
+ */
+export const adminRefundBookingBatch = async (batchId: number,
+    adminBatchRefundInput: AdminBatchRefundInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminBatchRefundResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminBatchRefundResponse>(getAdminRefundBookingBatchUrl(batchId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminBatchRefundInput)
+  }
+);}
+
+
+
+
+
+export const getAdminRefundBookingBatchMutationKey = () => ['adminRefundBookingBatch'] as const;
+
+export const getAdminRefundBookingBatchMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminRefundBookingBatch>>, TError,AdminRefundBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminRefundBookingBatch>>, TError,AdminRefundBookingBatchMutationVariables, TContext> => {
+
+const mutationKey = getAdminRefundBookingBatchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminRefundBookingBatch>>, AdminRefundBookingBatchMutationVariables> = (props) => {
+          const {batchId,data} = props ?? {};
+
+          return  adminRefundBookingBatch(batchId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminRefundBookingBatchMutationResult = NonNullable<Awaited<ReturnType<typeof adminRefundBookingBatch>>>
+    export type AdminRefundBookingBatchMutationBody = BodyType<AdminBatchRefundInput>
+    export type AdminRefundBookingBatchMutationError = ErrorType<void>
+    export type AdminRefundBookingBatchMutationVariables = {batchId: number;data: BodyType<AdminBatchRefundInput>}
+
+    /**
+ * @summary Authorize a full or partial simulated refund for a batch or lesson (admin only)
+ */
+export const useAdminRefundBookingBatch = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminRefundBookingBatch>>, TError,AdminRefundBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminRefundBookingBatch>>,
+        TError,
+        AdminRefundBookingBatchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminRefundBookingBatchMutationOptions(options), queryClient);
+    }
+
+export const getAdminResolveNoShowDisputeUrl = (disputeId: number,) => {
+
+
+
+
+  return `/api/admin/disputes/${disputeId}/resolve`
+}
+
+/**
+ * @summary Resolve a parent no-show dispute with compensating ledger entries (admin only)
+ */
+export const adminResolveNoShowDispute = async (disputeId: number,
+    adminResolveDisputeInput: AdminResolveDisputeInput, options?: Parameters<typeof customFetch>[1]): Promise<SessionNoShowDispute> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SessionNoShowDispute>(getAdminResolveNoShowDisputeUrl(disputeId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminResolveDisputeInput)
+  }
+);}
+
+
+
+
+
+export const getAdminResolveNoShowDisputeMutationKey = () => ['adminResolveNoShowDispute'] as const;
+
+export const getAdminResolveNoShowDisputeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminResolveNoShowDispute>>, TError,AdminResolveNoShowDisputeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminResolveNoShowDispute>>, TError,AdminResolveNoShowDisputeMutationVariables, TContext> => {
+
+const mutationKey = getAdminResolveNoShowDisputeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminResolveNoShowDispute>>, AdminResolveNoShowDisputeMutationVariables> = (props) => {
+          const {disputeId,data} = props ?? {};
+
+          return  adminResolveNoShowDispute(disputeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminResolveNoShowDisputeMutationResult = NonNullable<Awaited<ReturnType<typeof adminResolveNoShowDispute>>>
+    export type AdminResolveNoShowDisputeMutationBody = BodyType<AdminResolveDisputeInput>
+    export type AdminResolveNoShowDisputeMutationError = ErrorType<void>
+    export type AdminResolveNoShowDisputeMutationVariables = {disputeId: number;data: BodyType<AdminResolveDisputeInput>}
+
+    /**
+ * @summary Resolve a parent no-show dispute with compensating ledger entries (admin only)
+ */
+export const useAdminResolveNoShowDispute = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminResolveNoShowDispute>>, TError,AdminResolveNoShowDisputeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminResolveNoShowDispute>>,
+        TError,
+        AdminResolveNoShowDisputeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminResolveNoShowDisputeMutationOptions(options), queryClient);
+    }
+
+export const getAdminRecordBatchAdjustmentUrl = (batchId: number,) => {
+
+
+
+
+  return `/api/admin/booking-batches/${batchId}/adjustments`
+}
+
+/**
+ * @summary Record an audited compensating financial adjustment or cancellation classification correction (admin only)
+ */
+export const adminRecordBatchAdjustment = async (batchId: number,
+    adminBatchAdjustmentInput: AdminBatchAdjustmentInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminBatchAdjustment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminBatchAdjustment>(getAdminRecordBatchAdjustmentUrl(batchId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminBatchAdjustmentInput)
+  }
+);}
+
+
+
+
+
+export const getAdminRecordBatchAdjustmentMutationKey = () => ['adminRecordBatchAdjustment'] as const;
+
+export const getAdminRecordBatchAdjustmentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminRecordBatchAdjustment>>, TError,AdminRecordBatchAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminRecordBatchAdjustment>>, TError,AdminRecordBatchAdjustmentMutationVariables, TContext> => {
+
+const mutationKey = getAdminRecordBatchAdjustmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminRecordBatchAdjustment>>, AdminRecordBatchAdjustmentMutationVariables> = (props) => {
+          const {batchId,data} = props ?? {};
+
+          return  adminRecordBatchAdjustment(batchId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminRecordBatchAdjustmentMutationResult = NonNullable<Awaited<ReturnType<typeof adminRecordBatchAdjustment>>>
+    export type AdminRecordBatchAdjustmentMutationBody = BodyType<AdminBatchAdjustmentInput>
+    export type AdminRecordBatchAdjustmentMutationError = ErrorType<void>
+    export type AdminRecordBatchAdjustmentMutationVariables = {batchId: number;data: BodyType<AdminBatchAdjustmentInput>}
+
+    /**
+ * @summary Record an audited compensating financial adjustment or cancellation classification correction (admin only)
+ */
+export const useAdminRecordBatchAdjustment = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminRecordBatchAdjustment>>, TError,AdminRecordBatchAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminRecordBatchAdjustment>>,
+        TError,
+        AdminRecordBatchAdjustmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminRecordBatchAdjustmentMutationOptions(options), queryClient);
     }
 
 export const getGetTutorAvailableSlotsUrl = (tutorId: number,

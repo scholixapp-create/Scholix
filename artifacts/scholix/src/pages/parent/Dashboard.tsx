@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import SessionReviewDialog from "@/components/SessionReviewDialog";
 import StatusBadge from "@/components/StatusBadge";
 import { BookingBatchList } from "@/components/booking/BookingBatchPanel";
+import { ParentCreditsCard } from "@/components/booking/ParentCreditsCard";
 import { Calendar, GraduationCap, Bell, ChevronRight, Star, AlertCircle, Hourglass, XCircle } from "lucide-react";
 import { format, parseISO } from "date-fns";
 
@@ -183,6 +184,10 @@ export default function ParentDashboard() {
           </div>
         </div>
       </Link>
+
+      <div className="mb-6">
+        <ParentCreditsCard />
+      </div>
 
       <section className="mb-6" data-testid="section-parent-batches">
         <div className="mb-3">

@@ -994,6 +994,8 @@ export const ListBookingBatchesResponseItem = zod.object({
   "expiresAt": zod.string(),
   "createdAt": zod.string(),
   "paymentStatus": zod.string().nullable(),
+  "creditAppliedCents": zod.number().int(),
+  "cardAmountCents": zod.number().int(),
   "proposal": zod.object({
   "version": zod.number().int(),
   "proposerRole": zod.enum(['parent', 'tutor']),
@@ -1087,6 +1089,8 @@ export const ListBookingBatchesResponse = zod.array(ListBookingBatchesResponseIt
 export const createBookingBatchBodyIdempotencyKeyMin = 16;
 export const createBookingBatchBodyIdempotencyKeyMax = 128;
 
+export const createBookingBatchBodyApplyCreditsCentsMin = 0;
+
 export const createBookingBatchBodyLessonsItemSubjectMax = 200;
 
 export const createBookingBatchBodyLessonsMin = 2;
@@ -1098,6 +1102,7 @@ export const CreateBookingBatchBody = zod.object({
   "tutorId": zod.number().int().min(1).nullish(),
   "studentId": zod.number().int().min(1),
   "idempotencyKey": zod.string().min(createBookingBatchBodyIdempotencyKeyMin).max(createBookingBatchBodyIdempotencyKeyMax),
+  "applyCreditsCents": zod.number().int().min(createBookingBatchBodyApplyCreditsCentsMin).nullish(),
   "lessons": zod.array(zod.object({
   "subject": zod.string().min(1).max(createBookingBatchBodyLessonsItemSubjectMax),
   "scheduledAt": zod.string().describe('ISO date-time with explicit timezone'),
@@ -1123,6 +1128,8 @@ export const CreateBookingBatchResponse = zod.object({
   "expiresAt": zod.string(),
   "createdAt": zod.string(),
   "paymentStatus": zod.string().nullable(),
+  "creditAppliedCents": zod.number().int(),
+  "cardAmountCents": zod.number().int(),
   "proposal": zod.object({
   "version": zod.number().int(),
   "proposerRole": zod.enum(['parent', 'tutor']),
@@ -1233,6 +1240,8 @@ export const GetBookingBatchResponse = zod.object({
   "expiresAt": zod.string(),
   "createdAt": zod.string(),
   "paymentStatus": zod.string().nullable(),
+  "creditAppliedCents": zod.number().int(),
+  "cardAmountCents": zod.number().int(),
   "proposal": zod.object({
   "version": zod.number().int(),
   "proposerRole": zod.enum(['parent', 'tutor']),
@@ -1327,10 +1336,13 @@ export const AcceptBookingBatchParams = zod.object({
 })
 
 
+export const acceptBookingBatchBodyApplyCreditsCentsMin = 0;
+
 
 
 export const AcceptBookingBatchBody = zod.object({
-  "expectedProposalVersion": zod.number().int().min(1)
+  "expectedProposalVersion": zod.number().int().min(1),
+  "applyCreditsCents": zod.number().int().min(acceptBookingBatchBodyApplyCreditsCentsMin).nullish()
 })
 
 
@@ -1350,6 +1362,8 @@ export const AcceptBookingBatchResponse = zod.object({
   "expiresAt": zod.string(),
   "createdAt": zod.string(),
   "paymentStatus": zod.string().nullable(),
+  "creditAppliedCents": zod.number().int(),
+  "cardAmountCents": zod.number().int(),
   "proposal": zod.object({
   "version": zod.number().int(),
   "proposerRole": zod.enum(['parent', 'tutor']),
@@ -1470,6 +1484,8 @@ export const DeclineBookingBatchResponse = zod.object({
   "expiresAt": zod.string(),
   "createdAt": zod.string(),
   "paymentStatus": zod.string().nullable(),
+  "creditAppliedCents": zod.number().int(),
+  "cardAmountCents": zod.number().int(),
   "proposal": zod.object({
   "version": zod.number().int(),
   "proposerRole": zod.enum(['parent', 'tutor']),
@@ -1567,6 +1583,8 @@ export const CounterProposeBookingBatchParams = zod.object({
 export const counterProposeBookingBatchBodyBulkHourlyRateCentsMin = 100;
 export const counterProposeBookingBatchBodyBulkHourlyRateCentsMax = 1000000;
 
+export const counterProposeBookingBatchBodyApplyCreditsCentsMin = 0;
+
 export const counterProposeBookingBatchBodyLessonsItemSubjectMax = 200;
 
 export const counterProposeBookingBatchBodyLessonsItemPriceCentsMin = 100;
@@ -1580,6 +1598,7 @@ export const counterProposeBookingBatchBodyLessonsMax = 20;
 export const CounterProposeBookingBatchBody = zod.object({
   "expectedProposalVersion": zod.number().int().min(1),
   "bulkHourlyRateCents": zod.number().int().min(counterProposeBookingBatchBodyBulkHourlyRateCentsMin).max(counterProposeBookingBatchBodyBulkHourlyRateCentsMax).nullish(),
+  "applyCreditsCents": zod.number().int().min(counterProposeBookingBatchBodyApplyCreditsCentsMin).nullish(),
   "lessons": zod.array(zod.object({
   "subject": zod.string().min(1).max(counterProposeBookingBatchBodyLessonsItemSubjectMax),
   "scheduledAt": zod.string().describe('ISO date-time with explicit timezone'),
@@ -1606,6 +1625,8 @@ export const CounterProposeBookingBatchResponse = zod.object({
   "expiresAt": zod.string(),
   "createdAt": zod.string(),
   "paymentStatus": zod.string().nullable(),
+  "creditAppliedCents": zod.number().int(),
+  "cardAmountCents": zod.number().int(),
   "proposal": zod.object({
   "version": zod.number().int(),
   "proposerRole": zod.enum(['parent', 'tutor']),
@@ -1686,6 +1707,445 @@ export const CounterProposeBookingBatchResponse = zod.object({
   "createdAt": zod.string(),
   "respondedAt": zod.string().nullable()
 }))
+})
+
+
+/**
+ * @summary Get authenticated parent credit balance and immutable credit ledger
+ */
+export const GetParentCreditsResponse = zod.object({
+  "availableCents": zod.number().int(),
+  "reservedCents": zod.number().int(),
+  "currency": zod.string(),
+  "entries": zod.array(zod.object({
+  "id": zod.number().int(),
+  "entryType": zod.enum(['issued', 'reserved', 'reservation_released', 'redeemed', 'restored', 'admin_adjustment']),
+  "amountCents": zod.number().int(),
+  "currency": zod.string(),
+  "reason": zod.string().nullable(),
+  "batchId": zod.number().int().nullable(),
+  "sessionId": zod.number().int().nullable(),
+  "paymentId": zod.number().int().nullable(),
+  "actorUserId": zod.number().int().nullable(),
+  "expiresAt": zod.string().nullable(),
+  "createdAt": zod.string()
+}))
+})
+
+
+/**
+ * @summary List individual lessons, financial snapshots, disputes, and reschedule requests for a batch
+ */
+
+
+
+export const ListBookingBatchLessonsParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1)
+})
+
+export const ListBookingBatchLessonsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "batchPosition": zod.number().int(),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "status": zod.string(),
+  "cancellationReason": zod.string().nullable(),
+  "snapshot": zod.union([zod.object({
+  "ordinaryPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.string(),
+  "commissionExempt": zod.boolean(),
+  "scholixCommissionCents": zod.number().int(),
+  "tutorEarningsCents": zod.number().int()
+}),zod.null()]),
+  "dispute": zod.union([zod.object({
+  "id": zod.number().int(),
+  "sessionId": zod.number().int(),
+  "batchId": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "status": zod.enum(['open', 'upheld_no_show', 'overturned_credit', 'overturned_refund']),
+  "parentReason": zod.string(),
+  "adminResolutionNotes": zod.string().nullable(),
+  "resolvedByUserId": zod.number().int().nullable(),
+  "resolvedAt": zod.string().nullable(),
+  "createdAt": zod.string()
+}),zod.null()]),
+  "pendingReschedule": zod.union([zod.object({
+  "id": zod.number().int(),
+  "sessionId": zod.number().int(),
+  "batchId": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "previousScheduledAt": zod.string(),
+  "proposedScheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'cancelled']),
+  "reason": zod.string().nullable(),
+  "respondedAt": zod.string().nullable(),
+  "createdAt": zod.string()
+}),zod.null()])
+})
+export const ListBookingBatchLessonsResponse = zod.array(ListBookingBatchLessonsResponseItem)
+
+
+/**
+ * @summary Cancel an individual confirmed lesson within a batch
+ */
+
+
+
+
+export const CancelBatchLessonParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1),
+  "sessionId": zod.coerce.number().int().min(1)
+})
+
+export const cancelBatchLessonBodyReasonMax = 500;
+
+
+
+export const CancelBatchLessonBody = zod.object({
+  "reason": zod.string().max(cancelBatchLessonBodyReasonMax).nullish()
+})
+
+export const CancelBatchLessonResponse = zod.object({
+  "sessionId": zod.number().int(),
+  "batchId": zod.number().int(),
+  "status": zod.string(),
+  "classification": zod.enum(['parent_early_cancel', 'parent_late_cancel', 'tutor_cancel', 'no_show']),
+  "creditIssuedCents": zod.number().int(),
+  "creditRestoredCents": zod.number().int(),
+  "cardRefundedCents": zod.number().int(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+})
+
+
+/**
+ * @summary Record a parent/student no-show for an individual confirmed batch lesson (tutor or admin)
+ */
+
+
+
+
+export const RecordBatchLessonNoShowParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1),
+  "sessionId": zod.coerce.number().int().min(1)
+})
+
+export const recordBatchLessonNoShowBodyReasonMax = 500;
+
+
+
+export const RecordBatchLessonNoShowBody = zod.object({
+  "reason": zod.string().max(recordBatchLessonNoShowBodyReasonMax).nullish()
+})
+
+export const RecordBatchLessonNoShowResponse = zod.object({
+  "sessionId": zod.number().int(),
+  "batchId": zod.number().int(),
+  "status": zod.string(),
+  "classification": zod.enum(['parent_early_cancel', 'parent_late_cancel', 'tutor_cancel', 'no_show']),
+  "creditIssuedCents": zod.number().int(),
+  "creditRestoredCents": zod.number().int(),
+  "cardRefundedCents": zod.number().int(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+})
+
+
+/**
+ * @summary Submit a parent dispute against a recorded no-show
+ */
+
+
+
+
+export const DisputeBatchLessonNoShowParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1),
+  "sessionId": zod.coerce.number().int().min(1)
+})
+
+export const disputeBatchLessonNoShowBodyReasonMin = 5;
+export const disputeBatchLessonNoShowBodyReasonMax = 1000;
+
+
+
+export const DisputeBatchLessonNoShowBody = zod.object({
+  "reason": zod.string().min(disputeBatchLessonNoShowBodyReasonMin).max(disputeBatchLessonNoShowBodyReasonMax)
+})
+
+export const DisputeBatchLessonNoShowResponse = zod.object({
+  "id": zod.number().int(),
+  "sessionId": zod.number().int(),
+  "batchId": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "status": zod.enum(['open', 'upheld_no_show', 'overturned_credit', 'overturned_refund']),
+  "parentReason": zod.string(),
+  "adminResolutionNotes": zod.string().nullable(),
+  "resolvedByUserId": zod.number().int().nullable(),
+  "resolvedAt": zod.string().nullable(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Propose a mutually agreed date/time reschedule for a confirmed batch lesson (preserves duration and price)
+ */
+
+
+
+
+export const CreateBatchLessonRescheduleParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1),
+  "sessionId": zod.coerce.number().int().min(1)
+})
+
+export const createBatchLessonRescheduleBodyReasonMax = 500;
+
+
+
+export const CreateBatchLessonRescheduleBody = zod.object({
+  "proposedScheduledAt": zod.string().describe('ISO date-time with explicit timezone'),
+  "reason": zod.string().max(createBatchLessonRescheduleBodyReasonMax).nullish()
+})
+
+export const CreateBatchLessonRescheduleResponse = zod.object({
+  "id": zod.number().int(),
+  "sessionId": zod.number().int(),
+  "batchId": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "previousScheduledAt": zod.string(),
+  "proposedScheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'cancelled']),
+  "reason": zod.string().nullable(),
+  "respondedAt": zod.string().nullable(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Accept or decline a pending post-confirmation lesson reschedule request
+ */
+
+
+
+
+export const RespondBatchLessonRescheduleParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1),
+  "requestId": zod.coerce.number().int().min(1)
+})
+
+export const RespondBatchLessonRescheduleBody = zod.object({
+  "decision": zod.enum(['accept', 'decline'])
+})
+
+export const RespondBatchLessonRescheduleResponse = zod.object({
+  "id": zod.number().int(),
+  "sessionId": zod.number().int(),
+  "batchId": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "previousScheduledAt": zod.string(),
+  "proposedScheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'cancelled']),
+  "reason": zod.string().nullable(),
+  "respondedAt": zod.string().nullable(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary List no-show disputes and recent batch financial adjustments (admin only)
+ */
+export const GetAdminBatchControlsResponse = zod.object({
+  "disputes": zod.array(zod.object({
+  "id": zod.number().int(),
+  "sessionId": zod.number().int(),
+  "batchId": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "status": zod.enum(['open', 'upheld_no_show', 'overturned_credit', 'overturned_refund']),
+  "parentReason": zod.string(),
+  "adminResolutionNotes": zod.string().nullable(),
+  "resolvedByUserId": zod.number().int().nullable(),
+  "resolvedAt": zod.string().nullable(),
+  "createdAt": zod.string()
+})),
+  "adjustments": zod.array(zod.object({
+  "id": zod.number().int(),
+  "batchId": zod.number().int(),
+  "sessionId": zod.number().int().nullable(),
+  "adjustmentType": zod.string(),
+  "amountCents": zod.number().int(),
+  "currency": zod.string(),
+  "reason": zod.string(),
+  "actorUserId": zod.number().int().nullable(),
+  "createdAt": zod.string()
+}))
+})
+
+
+/**
+ * @summary Issue, restore, or adjust parent account credits with audit logging (admin only)
+ */
+
+export const adminAdjustParentCreditsBodyReasonMin = 3;
+export const adminAdjustParentCreditsBodyReasonMax = 500;
+
+
+
+export const adminAdjustParentCreditsBodyIdempotencyKeyMin = 8;
+export const adminAdjustParentCreditsBodyIdempotencyKeyMax = 128;
+
+
+
+export const AdminAdjustParentCreditsBody = zod.object({
+  "parentUserId": zod.number().int().min(1),
+  "amountCents": zod.number().int(),
+  "entryType": zod.enum(['issued', 'restored', 'admin_adjustment']),
+  "reason": zod.string().min(adminAdjustParentCreditsBodyReasonMin).max(adminAdjustParentCreditsBodyReasonMax),
+  "batchId": zod.number().int().min(1).nullish(),
+  "sessionId": zod.number().int().min(1).nullish(),
+  "idempotencyKey": zod.string().min(adminAdjustParentCreditsBodyIdempotencyKeyMin).max(adminAdjustParentCreditsBodyIdempotencyKeyMax)
+})
+
+export const AdminAdjustParentCreditsResponse = zod.object({
+  "id": zod.number().int(),
+  "entryType": zod.enum(['issued', 'reserved', 'reservation_released', 'redeemed', 'restored', 'admin_adjustment']),
+  "amountCents": zod.number().int(),
+  "currency": zod.string(),
+  "reason": zod.string().nullable(),
+  "batchId": zod.number().int().nullable(),
+  "sessionId": zod.number().int().nullable(),
+  "paymentId": zod.number().int().nullable(),
+  "actorUserId": zod.number().int().nullable(),
+  "expiresAt": zod.string().nullable(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Authorize a full or partial simulated refund for a batch or lesson (admin only)
+ */
+
+
+
+export const AdminRefundBookingBatchParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1)
+})
+
+
+
+export const adminRefundBookingBatchBodyReasonMin = 3;
+export const adminRefundBookingBatchBodyReasonMax = 500;
+
+export const adminRefundBookingBatchBodyIdempotencyKeyMin = 8;
+export const adminRefundBookingBatchBodyIdempotencyKeyMax = 128;
+
+
+
+export const AdminRefundBookingBatchBody = zod.object({
+  "amountCents": zod.number().int().min(1),
+  "sessionId": zod.number().int().min(1).nullish(),
+  "reason": zod.string().min(adminRefundBookingBatchBodyReasonMin).max(adminRefundBookingBatchBodyReasonMax),
+  "idempotencyKey": zod.string().min(adminRefundBookingBatchBodyIdempotencyKeyMin).max(adminRefundBookingBatchBodyIdempotencyKeyMax)
+})
+
+export const AdminRefundBookingBatchResponse = zod.object({
+  "id": zod.number().int(),
+  "batchId": zod.number().int(),
+  "sessionId": zod.number().int().nullable(),
+  "amountCents": zod.number().int(),
+  "currency": zod.string(),
+  "status": zod.string(),
+  "reason": zod.string(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Resolve a parent no-show dispute with compensating ledger entries (admin only)
+ */
+
+
+
+export const AdminResolveNoShowDisputeParams = zod.object({
+  "disputeId": zod.coerce.number().int().min(1)
+})
+
+export const adminResolveNoShowDisputeBodyNotesMin = 3;
+export const adminResolveNoShowDisputeBodyNotesMax = 1000;
+
+export const adminResolveNoShowDisputeBodyIdempotencyKeyMin = 8;
+export const adminResolveNoShowDisputeBodyIdempotencyKeyMax = 128;
+
+
+
+export const AdminResolveNoShowDisputeBody = zod.object({
+  "resolution": zod.enum(['upheld_no_show', 'overturned_credit', 'overturned_refund']),
+  "notes": zod.string().min(adminResolveNoShowDisputeBodyNotesMin).max(adminResolveNoShowDisputeBodyNotesMax),
+  "idempotencyKey": zod.string().min(adminResolveNoShowDisputeBodyIdempotencyKeyMin).max(adminResolveNoShowDisputeBodyIdempotencyKeyMax)
+})
+
+export const AdminResolveNoShowDisputeResponse = zod.object({
+  "id": zod.number().int(),
+  "sessionId": zod.number().int(),
+  "batchId": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "status": zod.enum(['open', 'upheld_no_show', 'overturned_credit', 'overturned_refund']),
+  "parentReason": zod.string(),
+  "adminResolutionNotes": zod.string().nullable(),
+  "resolvedByUserId": zod.number().int().nullable(),
+  "resolvedAt": zod.string().nullable(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Record an audited compensating financial adjustment or cancellation classification correction (admin only)
+ */
+
+
+
+export const AdminRecordBatchAdjustmentParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1)
+})
+
+
+export const adminRecordBatchAdjustmentBodyCorrectedCancellationReasonMax = 120;
+
+export const adminRecordBatchAdjustmentBodyReasonMin = 3;
+export const adminRecordBatchAdjustmentBodyReasonMax = 500;
+
+export const adminRecordBatchAdjustmentBodyIdempotencyKeyMin = 8;
+export const adminRecordBatchAdjustmentBodyIdempotencyKeyMax = 128;
+
+
+
+export const AdminRecordBatchAdjustmentBody = zod.object({
+  "adjustmentType": zod.enum(['refund', 'parent_credit', 'tutor_earning', 'commission', 'processing_cost', 'admin_adjustment']),
+  "amountCents": zod.number().int(),
+  "sessionId": zod.number().int().min(1).nullish(),
+  "correctedCancellationReason": zod.string().max(adminRecordBatchAdjustmentBodyCorrectedCancellationReasonMax).nullish(),
+  "reason": zod.string().min(adminRecordBatchAdjustmentBodyReasonMin).max(adminRecordBatchAdjustmentBodyReasonMax),
+  "idempotencyKey": zod.string().min(adminRecordBatchAdjustmentBodyIdempotencyKeyMin).max(adminRecordBatchAdjustmentBodyIdempotencyKeyMax)
+})
+
+export const AdminRecordBatchAdjustmentResponse = zod.object({
+  "id": zod.number().int(),
+  "batchId": zod.number().int(),
+  "sessionId": zod.number().int().nullable(),
+  "adjustmentType": zod.string(),
+  "amountCents": zod.number().int(),
+  "currency": zod.string(),
+  "reason": zod.string(),
+  "actorUserId": zod.number().int().nullable(),
+  "createdAt": zod.string()
 })
 
 

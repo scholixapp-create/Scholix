@@ -1,14 +1,17 @@
 import { useMemo, useState } from "react";
 import {
+  getGetParentCreditsQueryKey,
   getListBookingBatchesQueryKey,
   useAcceptBookingBatch,
   useCounterProposeBookingBatch,
   useDeclineBookingBatch,
+  useGetParentCredits,
   useGetTutorAvailableSlots,
   type BookingBatch,
   type BookingBatchCounterLessonInput,
   type BookingBatchProposal,
 } from "@workspace/api-client-react";
+import { ConfirmedBatchLessonsPanel } from "./ConfirmedBatchLessonsPanel";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiErrorMessage, invalidateBookingQueries } from "@/lib/bookingRequests";
 import {
@@ -326,6 +329,9 @@ export function BatchNegotiationCard({
   const acceptMutation = useAcceptBookingBatch();
   const declineMutation = useDeclineBookingBatch();
   const counterMutation = useCounterProposeBookingBatch();
+  const parentCredits = useGetParentCredits({ query: { enabled: mode === "parent" } });
+  const availableCreditCents = parentCredits.data?.availableCents ?? 0;
+  const [applyCredits, setApplyCredits] = useState(true);
 
   const [showHistory, setShowHistory] = useState(false);
   const [counterOpen, setCounterOpen] = useState(false);
@@ -365,6 +371,7 @@ export function BatchNegotiationCard({
   const refreshBatches = async () => {
     invalidateBookingQueries(queryClient);
     await queryClient.invalidateQueries({ queryKey: getListBookingBatchesQueryKey() });
+    await queryClient.invalidateQueries({ queryKey: getGetParentCreditsQueryKey() });
   };
 
   const openCounterEditor = () => {
@@ -406,9 +413,15 @@ export function BatchNegotiationCard({
     setActionError("");
     setActionNotice("");
     try {
+      const creditToUse = mode === "parent" && applyCredits && availableCreditCents > 0
+        ? Math.min(availableCreditCents, latestProposal.totalAmountCents)
+        : 0;
       await acceptMutation.mutateAsync({
         batchId: batch.id,
-        data: { expectedProposalVersion: latestProposal.version },
+        data: {
+          expectedProposalVersion: latestProposal.version,
+          applyCreditsCents: creditToUse > 0 ? creditToUse : null,
+        },
       });
       setCounterOpen(false);
       setActionNotice("Batch accepted and all lessons scheduled (simulated beta payment captured).");
@@ -746,8 +759,29 @@ export function BatchNegotiationCard({
         </div>
       )}
 
+      {batch.status === "confirmed" && (
+        <ConfirmedBatchLessonsPanel batch={batch} role={mode} />
+      )}
+
+      {mode === "parent" && isMyTurn && availableCreditCents > 0 && (
+        <label className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950">
+          <input
+            type="checkbox"
+            checked={applyCredits}
+            onChange={(e) => setApplyCredits(e.target.checked)}
+            className="rounded border-emerald-400"
+          />
+          <span>
+            Apply up to <strong>{dollars(Math.min(availableCreditCents, latestProposal.totalAmountCents))}</strong> of your {dollars(availableCreditCents)} parent account credits (after bulk discount)
+          </span>
+        </label>
+      )}
+
       <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
         <Clock3 size={12} className="mt-0.5 shrink-0" />
+        {batch.creditAppliedCents > 0
+          ? `Funding: ${dollars(batch.creditAppliedCents)} parent credits + ${dollars(batch.cardAmountCents)} simulated card. `
+          : ""}
         {batch.paymentStatus === "captured"
           ? "Simulated beta payment captured on mutual agreement (no real card charged)."
           : batch.paymentStatus === "authorized"

@@ -987,6 +987,323 @@ paths:
         "404": { description: Batch not found }
         "409": { description: "Proposal version mismatch, expired batch, or slot unavailable" }
 
+  /parent/credits:
+    get:
+      operationId: getParentCredits
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Get authenticated parent credit balance and immutable credit ledger
+      responses:
+        "200":
+          description: Reconstructed parent credit balance and ledger entries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParentCreditSummary" }
+        "401": { description: Authentication required }
+        "403": { description: Only parents can view their own credit balance }
+
+  /booking-batches/{batchId}/lessons:
+    get:
+      operationId: listBookingBatchLessons
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: List individual lessons, financial snapshots, disputes, and reschedule requests for a batch
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Individual batch lessons and post-confirmation lifecycle state
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ConfirmedBatchLesson" }
+        "401": { description: Authentication required }
+        "403": { description: Access denied }
+        "404": { description: Batch not found }
+
+  /booking-batches/{batchId}/sessions/{sessionId}/cancel:
+    post:
+      operationId: cancelBatchLesson
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Cancel an individual confirmed lesson within a batch
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CancelBatchLessonInput" }
+      responses:
+        "200":
+          description: Individual lesson cancelled with policy-compliant credit, refund, or earnings ledger entries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchLessonActionResult" }
+        "400": { description: Invalid cancellation request }
+        "401": { description: Authentication required }
+        "403": { description: Access denied }
+        "404": { description: Batch or lesson not found }
+        "409": { description: Lesson cannot be cancelled in its current state }
+
+  /booking-batches/{batchId}/sessions/{sessionId}/no-show:
+    post:
+      operationId: recordBatchLessonNoShow
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Record a parent/student no-show for an individual confirmed batch lesson (tutor or admin)
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CancelBatchLessonInput" }
+      responses:
+        "200":
+          description: No-show recorded and tutor earnings credited from financial snapshot
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchLessonActionResult" }
+        "401": { description: Authentication required }
+        "403": { description: Only the assigned tutor or an admin can record a no-show }
+        "404": { description: Batch or lesson not found }
+        "409": { description: Lesson is not eligible for a no-show record }
+
+  /booking-batches/{batchId}/sessions/{sessionId}/dispute-no-show:
+    post:
+      operationId: disputeBatchLessonNoShow
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Submit a parent dispute against a recorded no-show
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DisputeNoShowInput" }
+      responses:
+        "201":
+          description: No-show dispute opened for admin review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionNoShowDispute" }
+        "400": { description: Invalid dispute reason }
+        "401": { description: Authentication required }
+        "403": { description: Only the owning parent can dispute a no-show }
+        "404": { description: Batch or lesson not found }
+        "409": { description: Lesson is not a recorded no-show or already has an open dispute }
+
+  /booking-batches/{batchId}/sessions/{sessionId}/reschedule-requests:
+    post:
+      operationId: createBatchLessonReschedule
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Propose a mutually agreed date/time reschedule for a confirmed batch lesson (preserves duration and price)
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBatchRescheduleInput" }
+      responses:
+        "201":
+          description: Reschedule request created awaiting the other party's acceptance
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionRescheduleRequest" }
+        "400": { description: Invalid proposed time }
+        "401": { description: Authentication required }
+        "403": { description: Only the owning parent or tutor can propose a reschedule }
+        "404": { description: Batch or lesson not found }
+        "409": { description: Lesson cannot be rescheduled or proposed time is unavailable }
+
+  /booking-batches/{batchId}/reschedule-requests/{requestId}/respond:
+    post:
+      operationId: respondBatchLessonReschedule
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Accept or decline a pending post-confirmation lesson reschedule request
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RespondBatchRescheduleInput" }
+      responses:
+        "200":
+          description: Reschedule request accepted or declined
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionRescheduleRequest" }
+        "400": { description: Invalid decision }
+        "401": { description: Authentication required }
+        "403": { description: Only the responding parent or tutor can accept or decline }
+        "404": { description: Reschedule request not found }
+        "409": { description: Request is no longer pending or slot is no longer available }
+
+  /admin/batch-controls:
+    get:
+      operationId: getAdminBatchControls
+      security: [{ bearerAuth: [] }]
+      tags: [admin]
+      summary: List no-show disputes and recent batch financial adjustments (admin only)
+      responses:
+        "200":
+          description: Admin disputes and adjustments overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminBatchControlsSummary" }
+        "401": { description: Authentication required }
+        "403": { description: Admin access required }
+
+  /admin/parent-credits/adjust:
+    post:
+      operationId: adminAdjustParentCredits
+      security: [{ bearerAuth: [] }]
+      tags: [admin]
+      summary: Issue, restore, or adjust parent account credits with audit logging (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminCreditAdjustmentInput" }
+      responses:
+        "201":
+          description: Immutable credit ledger entry recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParentCreditLedgerEntry" }
+        "400": { description: Invalid credit adjustment }
+        "401": { description: Authentication required }
+        "403": { description: Admin access required }
+        "404": { description: Parent account not found }
+
+  /admin/booking-batches/{batchId}/refund:
+    post:
+      operationId: adminRefundBookingBatch
+      security: [{ bearerAuth: [] }]
+      tags: [admin]
+      summary: Authorize a full or partial simulated refund for a batch or lesson (admin only)
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminBatchRefundInput" }
+      responses:
+        "201":
+          description: Simulated refund recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminBatchRefundResponse" }
+        "400": { description: Invalid refund request }
+        "401": { description: Authentication required }
+        "403": { description: Admin access required }
+        "404": { description: Batch or payment not found }
+        "409": { description: Refund exceeds remaining captured card amount }
+
+  /admin/disputes/{disputeId}/resolve:
+    post:
+      operationId: adminResolveNoShowDispute
+      security: [{ bearerAuth: [] }]
+      tags: [admin]
+      summary: Resolve a parent no-show dispute with compensating ledger entries (admin only)
+      parameters:
+        - name: disputeId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminResolveDisputeInput" }
+      responses:
+        "200":
+          description: Dispute resolved and compensating entries recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionNoShowDispute" }
+        "400": { description: Invalid resolution }
+        "401": { description: Authentication required }
+        "403": { description: Admin access required }
+        "404": { description: Dispute not found }
+        "409": { description: Dispute already resolved }
+
+  /admin/booking-batches/{batchId}/adjustments:
+    post:
+      operationId: adminRecordBatchAdjustment
+      security: [{ bearerAuth: [] }]
+      tags: [admin]
+      summary: Record an audited compensating financial adjustment or cancellation classification correction (admin only)
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminBatchAdjustmentInput" }
+      responses:
+        "201":
+          description: Compensating adjustment recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminBatchAdjustment" }
+        "400": { description: Invalid adjustment }
+        "401": { description: Authentication required }
+        "403": { description: Admin access required }
+        "404": { description: Batch or session not found }
+
   /tutors/{tutorId}/available-slots:
     get:
       operationId: getTutorAvailableSlots
@@ -2406,6 +2723,7 @@ components:
         tutorId: { type: ["integer", "null"], minimum: 1 }
         studentId: { type: integer, minimum: 1 }
         idempotencyKey: { type: string, minLength: 16, maxLength: 128 }
+        applyCreditsCents: { type: ["integer", "null"], minimum: 0 }
         lessons:
           type: array
           minItems: 2
@@ -2476,6 +2794,7 @@ components:
       properties:
         expectedProposalVersion: { type: integer, minimum: 1 }
         bulkHourlyRateCents: { type: ["integer", "null"], minimum: 100, maximum: 1000000 }
+        applyCreditsCents: { type: ["integer", "null"], minimum: 0 }
         lessons:
           type: array
           minItems: 2
@@ -2488,6 +2807,7 @@ components:
       additionalProperties: false
       properties:
         expectedProposalVersion: { type: integer, minimum: 1 }
+        applyCreditsCents: { type: ["integer", "null"], minimum: 0 }
       required: [expectedProposalVersion]
 
     DeclineBookingBatchInput:
@@ -2531,11 +2851,235 @@ components:
         expiresAt: { type: string }
         createdAt: { type: string }
         paymentStatus: { type: ["string", "null"] }
+        creditAppliedCents: { type: integer }
+        cardAmountCents: { type: integer }
         proposal: { $ref: "#/components/schemas/BookingBatchProposal" }
         proposals:
           type: array
           items: { $ref: "#/components/schemas/BookingBatchProposal" }
-      required: [id, parentUserId, studentId, tutorId, createdByRole, status, activeProposalVersion, awaitingRole, currency, expiresAt, createdAt, paymentStatus, proposal, proposals]
+      required: [id, parentUserId, studentId, tutorId, createdByRole, status, activeProposalVersion, awaitingRole, currency, expiresAt, createdAt, paymentStatus, creditAppliedCents, cardAmountCents, proposal, proposals]
+
+    ParentCreditLedgerEntry:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        entryType: { type: string, enum: [issued, reserved, reservation_released, redeemed, restored, admin_adjustment] }
+        amountCents: { type: integer }
+        currency: { type: string }
+        reason: { type: ["string", "null"] }
+        batchId: { type: ["integer", "null"] }
+        sessionId: { type: ["integer", "null"] }
+        paymentId: { type: ["integer", "null"] }
+        actorUserId: { type: ["integer", "null"] }
+        expiresAt: { type: ["string", "null"] }
+        createdAt: { type: string }
+      required: [id, entryType, amountCents, currency, reason, batchId, sessionId, paymentId, actorUserId, expiresAt, createdAt]
+
+    ParentCreditSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        availableCents: { type: integer }
+        reservedCents: { type: integer }
+        currency: { type: string }
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/ParentCreditLedgerEntry" }
+      required: [availableCents, reservedCents, currency, entries]
+
+    SessionNoShowDispute:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        sessionId: { type: integer }
+        batchId: { type: integer }
+        parentUserId: { type: integer }
+        status: { type: string, enum: [open, upheld_no_show, overturned_credit, overturned_refund] }
+        parentReason: { type: string }
+        adminResolutionNotes: { type: ["string", "null"] }
+        resolvedByUserId: { type: ["integer", "null"] }
+        resolvedAt: { type: ["string", "null"] }
+        createdAt: { type: string }
+      required: [id, sessionId, batchId, parentUserId, status, parentReason, adminResolutionNotes, resolvedByUserId, resolvedAt, createdAt]
+
+    SessionRescheduleRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        sessionId: { type: integer }
+        batchId: { type: integer }
+        proposerRole: { type: string, enum: [parent, tutor] }
+        previousScheduledAt: { type: string }
+        proposedScheduledAt: { type: string }
+        durationMinutes: { type: integer }
+        status: { type: string, enum: [pending, accepted, declined, cancelled] }
+        reason: { type: ["string", "null"] }
+        respondedAt: { type: ["string", "null"] }
+        createdAt: { type: string }
+      required: [id, sessionId, batchId, proposerRole, previousScheduledAt, proposedScheduledAt, durationMinutes, status, reason, respondedAt, createdAt]
+
+    ConfirmedBatchLessonSnapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        ordinaryPriceCents: { type: integer }
+        parentSavingsCents: { type: integer }
+        bulkPriceCents: { type: integer }
+        normalCommissionRateBps: { type: integer }
+        effectiveCommissionRateBps: { type: integer }
+        commissionTier: { type: string }
+        commissionExempt: { type: boolean }
+        scholixCommissionCents: { type: integer }
+        tutorEarningsCents: { type: integer }
+      required: [ordinaryPriceCents, parentSavingsCents, bulkPriceCents, normalCommissionRateBps, effectiveCommissionRateBps, commissionTier, commissionExempt, scholixCommissionCents, tutorEarningsCents]
+
+    ConfirmedBatchLesson:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        batchPosition: { type: integer }
+        subject: { type: string }
+        scheduledAt: { type: string }
+        durationMinutes: { type: integer }
+        lessonMode: { type: string, enum: [online, in_person] }
+        status: { type: string }
+        cancellationReason: { type: ["string", "null"] }
+        snapshot: { anyOf: [{ $ref: "#/components/schemas/ConfirmedBatchLessonSnapshot" }, { type: "null" }] }
+        dispute: { anyOf: [{ $ref: "#/components/schemas/SessionNoShowDispute" }, { type: "null" }] }
+        pendingReschedule: { anyOf: [{ $ref: "#/components/schemas/SessionRescheduleRequest" }, { type: "null" }] }
+      required: [id, batchPosition, subject, scheduledAt, durationMinutes, lessonMode, status, cancellationReason, snapshot, dispute, pendingReschedule]
+
+    CancelBatchLessonInput:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: { type: ["string", "null"], maxLength: 500 }
+
+    BatchLessonActionResult:
+      type: object
+      additionalProperties: false
+      properties:
+        sessionId: { type: integer }
+        batchId: { type: integer }
+        status: { type: string }
+        classification: { type: string, enum: [parent_early_cancel, parent_late_cancel, tutor_cancel, no_show] }
+        creditIssuedCents: { type: integer }
+        creditRestoredCents: { type: integer }
+        cardRefundedCents: { type: integer }
+        tutorEarningsCents: { type: integer }
+        scholixCommissionCents: { type: integer }
+      required: [sessionId, batchId, status, classification, creditIssuedCents, creditRestoredCents, cardRefundedCents, tutorEarningsCents, scholixCommissionCents]
+
+    DisputeNoShowInput:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 1000 }
+      required: [reason]
+
+    CreateBatchRescheduleInput:
+      type: object
+      additionalProperties: false
+      properties:
+        proposedScheduledAt: { type: string, description: "ISO date-time with explicit timezone" }
+        reason: { type: ["string", "null"], maxLength: 500 }
+      required: [proposedScheduledAt]
+
+    RespondBatchRescheduleInput:
+      type: object
+      additionalProperties: false
+      properties:
+        decision: { type: string, enum: [accept, decline] }
+      required: [decision]
+
+    AdminCreditAdjustmentInput:
+      type: object
+      additionalProperties: false
+      properties:
+        parentUserId: { type: integer, minimum: 1 }
+        amountCents: { type: integer }
+        entryType: { type: string, enum: [issued, restored, admin_adjustment] }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+        batchId: { type: ["integer", "null"], minimum: 1 }
+        sessionId: { type: ["integer", "null"], minimum: 1 }
+        idempotencyKey: { type: string, minLength: 8, maxLength: 128 }
+      required: [parentUserId, amountCents, entryType, reason, idempotencyKey]
+
+    AdminBatchRefundInput:
+      type: object
+      additionalProperties: false
+      properties:
+        amountCents: { type: integer, minimum: 1 }
+        sessionId: { type: ["integer", "null"], minimum: 1 }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+        idempotencyKey: { type: string, minLength: 8, maxLength: 128 }
+      required: [amountCents, reason, idempotencyKey]
+
+    AdminBatchRefundResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        batchId: { type: integer }
+        sessionId: { type: ["integer", "null"] }
+        amountCents: { type: integer }
+        currency: { type: string }
+        status: { type: string }
+        reason: { type: string }
+        createdAt: { type: string }
+      required: [id, batchId, sessionId, amountCents, currency, status, reason, createdAt]
+
+    AdminResolveDisputeInput:
+      type: object
+      additionalProperties: false
+      properties:
+        resolution: { type: string, enum: [upheld_no_show, overturned_credit, overturned_refund] }
+        notes: { type: string, minLength: 3, maxLength: 1000 }
+        idempotencyKey: { type: string, minLength: 8, maxLength: 128 }
+      required: [resolution, notes, idempotencyKey]
+
+    AdminBatchAdjustmentInput:
+      type: object
+      additionalProperties: false
+      properties:
+        adjustmentType: { type: string, enum: [refund, parent_credit, tutor_earning, commission, processing_cost, admin_adjustment] }
+        amountCents: { type: integer }
+        sessionId: { type: ["integer", "null"], minimum: 1 }
+        correctedCancellationReason: { type: ["string", "null"], maxLength: 120 }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+        idempotencyKey: { type: string, minLength: 8, maxLength: 128 }
+      required: [adjustmentType, amountCents, reason, idempotencyKey]
+
+    AdminBatchAdjustment:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        batchId: { type: integer }
+        sessionId: { type: ["integer", "null"] }
+        adjustmentType: { type: string }
+        amountCents: { type: integer }
+        currency: { type: string }
+        reason: { type: string }
+        actorUserId: { type: ["integer", "null"] }
+        createdAt: { type: string }
+      required: [id, batchId, sessionId, adjustmentType, amountCents, currency, reason, actorUserId, createdAt]
+
+    AdminBatchControlsSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        disputes:
+          type: array
+          items: { $ref: "#/components/schemas/SessionNoShowDispute" }
+        adjustments:
+          type: array
+          items: { $ref: "#/components/schemas/AdminBatchAdjustment" }
+      required: [disputes, adjustments]
 
     AvailabilitySlot:
       type: object
