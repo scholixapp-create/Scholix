@@ -2,6 +2,7 @@ import { useAuth } from "@/context/AuthContext";
 import { Link } from "wouter";
 import { useTutorInvoices } from "@/hooks/useTutorInvoices";
 import { useListSessions, useListTutors } from "@workspace/api-client-react";
+import { TutorBatchEarningsSection } from "@/components/booking/TutorBatchEarningsSection";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
@@ -471,6 +472,8 @@ export default function TutorEarnings() {
           </>
         )}
       </div>
+
+      <TutorBatchEarningsSection />
     </div>
   );
 }

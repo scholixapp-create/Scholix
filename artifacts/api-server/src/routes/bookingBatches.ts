@@ -44,6 +44,7 @@ import {
   listBookingBatches,
 } from "../lib/batchBooking";
 import { getParentCreditsSummary } from "../lib/batchCredits";
+import { getTutorEarningsLedger } from "../lib/batchPhase5Service";
 import {
   cancelConfirmedBatchLesson,
   createBatchLessonReschedule,
@@ -149,6 +150,15 @@ router.get("/parent/credits", requireAuth, async (req, res) => {
   try {
     const summary = await getParentCreditsSummary((req as AuthRequest).user);
     res.json(GetParentCreditsResponse.parse(summary));
+  } catch (error) {
+    respondToError(error, res);
+  }
+});
+
+router.get("/tutor/earnings-ledger", requireAuth, async (req, res) => {
+  try {
+    const ledger = await getTutorEarningsLedger((req as AuthRequest).user);
+    res.json(ledger);
   } catch (error) {
     respondToError(error, res);
   }

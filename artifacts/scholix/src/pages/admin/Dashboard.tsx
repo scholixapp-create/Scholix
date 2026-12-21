@@ -1,4 +1,5 @@
 import { useGetAdminStats } from "@workspace/api-client-react";
+import { AdminFinancialOverviewSection } from "@/components/admin/AdminFinancialOverviewSection";
 import { useState, useEffect } from "react";
 import { Users, GraduationCap, Calendar, DollarSign, CheckCircle, Gift, TrendingUp, Star, Award, Zap, MailX } from "lucide-react";
 
@@ -267,6 +268,8 @@ export default function AdminDashboard() {
           <p className="text-sm text-muted-foreground text-center py-4">Could not load commission stats</p>
         )}
       </div>
+
+      <AdminFinancialOverviewSection />
     </div>
   );
 }

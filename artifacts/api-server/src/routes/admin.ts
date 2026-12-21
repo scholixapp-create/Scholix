@@ -595,6 +595,12 @@ import {
   adminResolveNoShowDispute,
   getAdminBatchControls,
 } from "../lib/batchPostConfirmation";
+import {
+  getAdminFinancialOverview,
+  prepareFortnightlyPayoutBatch,
+  recordBatchChargeback,
+  simulateTransferState,
+} from "../lib/batchPhase5Service";
 import { BookingError } from "../lib/scheduling";
 
 router.get("/admin/email-status", (_req, res) => {
@@ -603,6 +609,99 @@ router.get("/admin/email-status", (_req, res) => {
 
 router.get("/admin/batch-controls", async (_req, res) => {
   res.json(await getAdminBatchControls());
+});
+
+router.get("/admin/financial-overview", async (_req, res) => {
+  res.json(await getAdminFinancialOverview());
+});
+
+router.post("/admin/payout-batches/prepare", async (req, res) => {
+  try {
+    const { periodStart, periodEnd, idempotencyKey } = req.body ?? {};
+    if (
+      typeof periodStart !== "string"
+      || typeof periodEnd !== "string"
+      || typeof idempotencyKey !== "string"
+      || idempotencyKey.trim().length < 8
+    ) {
+      res.status(400).json({ error: "Provide periodStart (YYYY-MM-DD), periodEnd (YYYY-MM-DD), and idempotencyKey" });
+      return;
+    }
+    const batch = await prepareFortnightlyPayoutBatch((req as AuthRequest).user, {
+      periodStart,
+      periodEnd,
+      idempotencyKey: idempotencyKey.trim(),
+    });
+    res.status(201).json(batch);
+  } catch (err) {
+    if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    throw err;
+  }
+});
+
+router.post("/admin/payout-transfers/:transferId/simulate-state", async (req, res) => {
+  try {
+    const transferId = Number(req.params.transferId);
+    const { action, reason, idempotencyKey } = req.body ?? {};
+    const allowed = [
+      "initiate_transfer",
+      "succeed_transfer",
+      "fail_transfer",
+      "mark_bank_paid",
+      "reverse_transfer",
+      "reverse_transfer_insufficient_funds",
+    ];
+    if (
+      !Number.isSafeInteger(transferId)
+      || transferId <= 0
+      || !allowed.includes(action)
+      || typeof idempotencyKey !== "string"
+      || idempotencyKey.trim().length < 8
+    ) {
+      res.status(400).json({ error: "Provide a valid transferId, action, and idempotencyKey" });
+      return;
+    }
+    const updated = await simulateTransferState((req as unknown as AuthRequest).user, transferId, {
+      action,
+      reason: typeof reason === "string" ? reason : null,
+      idempotencyKey: idempotencyKey.trim(),
+    });
+    res.json(updated);
+  } catch (err) {
+    if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    throw err;
+  }
+});
+
+router.post("/admin/booking-batches/:batchId/chargebacks", async (req, res) => {
+  try {
+    const batchId = Number(req.params.batchId);
+    const { amountCents, feeCents, sessionId, reason, idempotencyKey } = req.body ?? {};
+    if (
+      !Number.isSafeInteger(batchId)
+      || batchId <= 0
+      || !Number.isSafeInteger(amountCents)
+      || amountCents <= 0
+      || typeof reason !== "string"
+      || reason.trim().length < 3
+      || typeof idempotencyKey !== "string"
+      || idempotencyKey.trim().length < 8
+    ) {
+      res.status(400).json({ error: "Provide a valid batchId, positive amountCents, reason, and idempotencyKey" });
+      return;
+    }
+    const created = await recordBatchChargeback((req as unknown as AuthRequest).user, batchId, {
+      amountCents,
+      feeCents: Number.isSafeInteger(feeCents) && feeCents >= 0 ? feeCents : 0,
+      sessionId: Number.isSafeInteger(sessionId) && sessionId > 0 ? sessionId : null,
+      reason,
+      idempotencyKey: idempotencyKey.trim(),
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    throw err;
+  }
 });
 
 router.post("/admin/parent-credits/adjust", async (req, res) => {

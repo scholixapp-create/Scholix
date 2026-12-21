@@ -104,3 +104,23 @@ test("Phase 4 post-confirmation lifecycle, credits, rescheduling, disputes, and 
   assert.match(sessionRoutes, /sessionFinancialSnapshotsTable/);
   assert.match(sessionRoutes, /entryType: "lesson_earned"/);
 });
+
+test("Phase 5 tutor earnings, reconciliation, fortnightly payout preparation, and receivables preserve idempotency and immutability", async () => {
+  const batchRoutes = await readFile(new URL("src/routes/bookingBatches.ts", root), "utf8");
+  assert.match(batchRoutes, /router\.get\("\/tutor\/earnings-ledger",\s*requireAuth/);
+
+  const adminRoutes = await readFile(new URL("src/routes/admin.ts", root), "utf8");
+  assert.match(adminRoutes, /router\.get\("\/admin\/financial-overview"/);
+  assert.match(adminRoutes, /router\.post\("\/admin\/payout-batches\/prepare"/);
+  assert.match(adminRoutes, /router\.post\("\/admin\/payout-transfers\/:transferId\/simulate-state"/);
+  assert.match(adminRoutes, /router\.post\("\/admin\/booking-batches\/:batchId\/chargebacks"/);
+
+  const phase5Service = await readFile(new URL("./batchPhase5Service.ts", import.meta.url), "utf8");
+  // Never updates or deletes historical tutor earnings ledger rows
+  assert.doesNotMatch(phase5Service, /update\(tutorEarningsLedgerTable\)/);
+  assert.doesNotMatch(phase5Service, /delete\(tutorEarningsLedgerTable\)/);
+  // Prevents duplicate fortnightly payout preparation and keeps transfer & bank payout states separate
+  assert.match(phase5Service, /A fortnightly payout batch has already been prepared for this period/);
+  assert.match(phase5Service, /bankPayoutStatus/);
+  assert.match(phase5Service, /tutorReceivablesTable/);
+});

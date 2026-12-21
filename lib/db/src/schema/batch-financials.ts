@@ -185,15 +185,39 @@ export const batchFinancialAdjustmentsTable = pgTable("batch_financial_adjustmen
   check("batch_financial_adjustments_currency_check", sql`${table.currency} ~ '^[A-Z]{3}$'`),
 ]);
 
+export const fortnightlyPayoutBatchesTable = pgTable("fortnightly_payout_batches", {
+  id: serial("id").primaryKey(),
+  periodStart: date("period_start").notNull(),
+  periodEnd: date("period_end").notNull(),
+  status: text("status").notNull().default("prepared"),
+  totalAmountCents: integer("total_amount_cents").notNull().default(0),
+  tutorCount: integer("tutor_count").notNull().default(0),
+  currency: text("currency").notNull().default("AUD"),
+  preparedByUserId: integer("prepared_by_user_id"),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("fortnightly_payout_batches_period_uidx").on(table.periodStart, table.periodEnd),
+  check("fortnightly_payout_batches_period_check", sql`${table.periodEnd} >= ${table.periodStart}`),
+  check("fortnightly_payout_batches_status_check", sql`${table.status} IN ('prepared', 'transfers_simulated', 'completed')`),
+  check("fortnightly_payout_batches_amount_check", sql`${table.totalAmountCents} >= 0`),
+  check("fortnightly_payout_batches_currency_check", sql`${table.currency} ~ '^[A-Z]{3}$'`),
+]);
+
 export const tutorPayoutTransfersTable = pgTable("tutor_payout_transfers", {
   id: serial("id").primaryKey(),
+  payoutBatchId: integer("payout_batch_id").references(() => fortnightlyPayoutBatchesTable.id, { onDelete: "restrict" }),
   tutorId: integer("tutor_id").notNull().references(() => tutorsTable.id, { onDelete: "restrict" }),
   periodStart: date("period_start").notNull(),
   periodEnd: date("period_end").notNull(),
   amountCents: integer("amount_cents").notNull(),
   currency: text("currency").notNull().default("AUD"),
   status: text("status").notNull().default("pending"),
+  bankPayoutStatus: text("bank_payout_status").notNull().default("not_paid"),
+  bankPaidAt: timestamp("bank_paid_at", { withTimezone: true }),
   providerReference: text("provider_reference"),
+  stripeTransferId: text("stripe_transfer_id"),
   idempotencyKey: text("idempotency_key").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -204,6 +228,7 @@ export const tutorPayoutTransfersTable = pgTable("tutor_payout_transfers", {
   check("tutor_payout_transfers_period_check", sql`${table.periodEnd} >= ${table.periodStart}`),
   check("tutor_payout_transfers_amount_check", sql`${table.amountCents} > 0`),
   check("tutor_payout_transfers_status_check", sql`${table.status} IN ('pending', 'initiated', 'succeeded', 'failed', 'reversed')`),
+  check("tutor_payout_transfers_bank_status_check", sql`${table.bankPayoutStatus} IN ('not_paid', 'pending', 'paid', 'failed')`),
   check("tutor_payout_transfers_currency_check", sql`${table.currency} ~ '^[A-Z]{3}$'`),
 ]);
 
@@ -281,4 +306,50 @@ export const sessionNoShowDisputesTable = pgTable("session_no_show_disputes", {
   index("session_no_show_disputes_batch_idx").on(table.batchId, table.createdAt),
   uniqueIndex("session_no_show_disputes_open_session_uidx").on(table.sessionId).where(sql`${table.status} = 'open'`),
   check("session_no_show_disputes_status_check", sql`${table.status} IN ('open', 'upheld_no_show', 'overturned_credit', 'overturned_refund')`),
+]);
+
+export const tutorReceivablesTable = pgTable("tutor_receivables", {
+  id: serial("id").primaryKey(),
+  tutorId: integer("tutor_id").notNull().references(() => tutorsTable.id, { onDelete: "restrict" }),
+  transferId: integer("transfer_id").references(() => tutorPayoutTransfersTable.id, { onDelete: "restrict" }),
+  batchId: integer("batch_id").references(() => bookingBatchesTable.id, { onDelete: "restrict" }),
+  sessionId: integer("session_id").references(() => sessionsTable.id, { onDelete: "restrict" }),
+  originalAmountCents: integer("original_amount_cents").notNull(),
+  remainingAmountCents: integer("remaining_amount_cents").notNull(),
+  currency: text("currency").notNull().default("AUD"),
+  status: text("status").notNull().default("open"),
+  reason: text("reason").notNull(),
+  actorUserId: integer("actor_user_id"),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("tutor_receivables_tutor_status_idx").on(table.tutorId, table.status, table.createdAt),
+  check("tutor_receivables_original_check", sql`${table.originalAmountCents} > 0`),
+  check("tutor_receivables_remaining_check", sql`${table.remainingAmountCents} >= 0 AND ${table.remainingAmountCents} <= ${table.originalAmountCents}`),
+  check("tutor_receivables_status_check", sql`${table.status} IN ('open', 'partially_offset', 'settled')`),
+  check("tutor_receivables_currency_check", sql`${table.currency} ~ '^[A-Z]{3}$'`),
+]);
+
+export const batchChargebacksTable = pgTable("batch_chargebacks", {
+  id: serial("id").primaryKey(),
+  batchId: integer("batch_id").notNull().references(() => bookingBatchesTable.id, { onDelete: "restrict" }),
+  paymentId: integer("payment_id").notNull().references(() => batchPaymentsTable.id, { onDelete: "restrict" }),
+  sessionId: integer("session_id").references(() => sessionsTable.id, { onDelete: "restrict" }),
+  amountCents: integer("amount_cents").notNull(),
+  feeCents: integer("fee_cents").notNull().default(0),
+  currency: text("currency").notNull().default("AUD"),
+  status: text("status").notNull().default("open"),
+  reason: text("reason").notNull(),
+  providerReference: text("provider_reference"),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  actorUserId: integer("actor_user_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("batch_chargebacks_batch_idx").on(table.batchId, table.createdAt),
+  check("batch_chargebacks_amount_check", sql`${table.amountCents} > 0`),
+  check("batch_chargebacks_fee_check", sql`${table.feeCents} >= 0`),
+  check("batch_chargebacks_status_check", sql`${table.status} IN ('open', 'won', 'lost')`),
+  check("batch_chargebacks_currency_check", sql`${table.currency} ~ '^[A-Z]{3}$'`),
 ]);

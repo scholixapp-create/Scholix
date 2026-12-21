@@ -195,6 +195,8 @@ export const batchPaymentsTable = pgTable("batch_payments", {
   authorizedAmountCents: integer("authorized_amount_cents").notNull().default(0),
   capturedAmountCents: integer("captured_amount_cents").notNull().default(0),
   creditAppliedCents: integer("credit_applied_cents").notNull().default(0),
+  processingFeeCents: integer("processing_fee_cents").notNull().default(0),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
   currency: text("currency").notNull().default("AUD"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
