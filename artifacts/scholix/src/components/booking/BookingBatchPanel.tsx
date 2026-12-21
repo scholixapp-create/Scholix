@@ -13,7 +13,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { apiErrorMessage, invalidateBookingQueries } from "@/lib/bookingRequests";
 import { VICTORIAN_SUBJECTS } from "@/lib/subjects";
-import { CalendarDays, Clock3, Plus, X, Hourglass, ShieldCheck } from "lucide-react";
+import { BatchNegotiationCard } from "./BatchNegotiationCard";
+import { Plus, X, Hourglass, ShieldCheck } from "lucide-react";
 
 type LessonMode = "online" | "in_person";
 type DraftLesson = { key: string; date: string; time: string; scheduledAt: string; durationMinutes: number };
@@ -225,7 +226,7 @@ export function BookingBatchComposer({
           {mode === "parent" ? " The tutor has been notified." : " The parent and student have been notified."}
         </p>
         <p className="text-xs text-emerald-800">
-          The batch uses simulated payment status only. No card has been charged and the tutor cannot accept or negotiate it in this phase.
+          The batch uses simulated beta payment status only. No card has been charged; the other party can accept, decline, or counter-propose below.
         </p>
         <div className="space-y-1 text-sm">
           {created.proposal.schedule.map((lesson) => (
@@ -354,6 +355,7 @@ export function BookingBatchList({ mode }: { mode: "parent" | "tutor" }) {
   const tutors = useListTutors();
   const studentNames = new Map((students.data ?? []).map((student) => [student.id, `${student.firstName} ${student.lastName ?? ""}`.trim()]));
   const tutorNames = new Map((tutors.data ?? []).map((tutor) => [tutor.id, `${tutor.firstName} ${tutor.lastName}`]));
+  const tutorDurations = new Map((tutors.data ?? []).map((tutor) => [tutor.id, tutor.sessionDurations ?? [60, 90]]));
   const visibleBatches = [...(batches.data ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   if (batches.isLoading) return <div className="h-20 rounded-xl bg-muted animate-pulse" aria-label="Loading batch bookings" />;
@@ -363,53 +365,15 @@ export function BookingBatchList({ mode }: { mode: "parent" | "tutor" }) {
   return (
     <div className="space-y-3">
       {visibleBatches.map((batch) => (
-        <BatchCard
+        <BatchNegotiationCard
           key={batch.id}
           batch={batch}
           mode={mode}
           studentName={studentNames.get(batch.studentId)}
           tutorName={tutorNames.get(batch.tutorId)}
+          allowedDurations={tutorDurations.get(batch.tutorId) ?? [60, 90]}
         />
       ))}
     </div>
-  );
-}
-
-function BatchCard({ batch, mode, studentName, tutorName }: {
-  batch: BookingBatch;
-  mode: "parent" | "tutor";
-  studentName?: string;
-  tutorName?: string;
-}) {
-  const statusLabel = batch.status === "negotiating" ? "Awaiting response" : batch.status.replaceAll("_", " ");
-  return (
-    <article className="rounded-2xl border border-border bg-card p-4 space-y-3" data-testid={`batch-card-${batch.id}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-foreground">{mode === "parent" ? tutorName ?? `Tutor #${batch.tutorId}` : studentName ?? `Student #${batch.studentId}`}</h3>
-          <p className="text-xs text-muted-foreground">{mode === "parent" ? "For " : "With "}{mode === "parent" ? studentName ?? `student #${batch.studentId}` : tutorName ?? `tutor #${batch.tutorId}`}</p>
-        </div>
-        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold capitalize text-amber-900">{statusLabel}</span>
-      </div>
-      <div className="space-y-1.5">
-        {batch.proposal.schedule.map((lesson) => (
-          <div key={lesson.position} className="flex items-start gap-2 text-xs">
-            <CalendarDays size={13} className="mt-0.5 shrink-0 text-muted-foreground" />
-            <span className="flex-1">{localDateTime(lesson.scheduledAt)} · {lesson.durationMinutes} min · {lesson.lessonMode === "online" ? "Online" : "In person"}</span>
-            <strong>{dollars(batch.proposal.priceBreakdown.lessons[lesson.position - 1]?.bulkPriceCents ?? 0)}</strong>
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs">
-        <span className="font-bold">Total {dollars(batch.proposal.totalAmountCents)}</span>
-        {batch.proposal.priceBreakdown.parentSavingsCents > 0 && <span className="text-emerald-700">Saves {dollars(batch.proposal.priceBreakdown.parentSavingsCents)}</span>}
-        <span className="text-muted-foreground">Expires {localDateTime(batch.expiresAt)}</span>
-      </div>
-      <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
-        <Clock3 size={12} className="mt-0.5 shrink-0" />
-        {batch.paymentStatus === "authorized" ? "Simulated authorization only, no money taken." : "No payment has been authorized for this tutor offer."}
-        {" "}Accept, decline, and negotiation actions are intentionally not available in Phase 2.
-      </p>
-    </article>
   );
 }

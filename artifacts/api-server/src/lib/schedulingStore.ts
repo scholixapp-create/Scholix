@@ -28,7 +28,8 @@ export function windowsForDate(
 }
 
 export async function tutorSlots(store: Store, tutor: Tutor, parentId: number | null,
-  date: string, duration: number, requestedMode?: LessonMode, now = new Date()) {
+  date: string, duration: number, requestedMode?: LessonMode, now = new Date(),
+  options?: { excludeBatchId?: number }) {
   if (!validDate(date) || !Number.isSafeInteger(duration) || duration < 15 || duration > 480) {
     throw new BookingError("A valid date and lesson duration are required", 400);
   }
@@ -62,8 +63,13 @@ export async function tutorSlots(store: Store, tutor: Tutor, parentId: number | 
     .leftJoin(tutorRelationshipsTable, and(eq(tutorRelationshipsTable.tutorId, sessionsTable.tutorId),
       eq(tutorRelationshipsTable.parentId, studentsTable.parentId)))
     .where(and(eq(sessionsTable.tutorId, tutor.id), inArray(sessionsTable.status, ["pending_payment", "pending_confirmation", "scheduled"])));
-  const booked = sessions.filter(({ session: s }) => s.status === "scheduled" || (s.requestExpiresAt
-    ? s.requestExpiresAt > now : s.createdAt.getTime() + 15 * 60_000 > now.getTime()))
+  const booked = sessions.filter(({ session: s }) => {
+    if (options?.excludeBatchId != null && s.batchId === options.excludeBatchId && s.status !== "scheduled") {
+      return false;
+    }
+    return s.status === "scheduled" || (s.requestExpiresAt
+      ? s.requestExpiresAt > now : s.createdAt.getTime() + 15 * 60_000 > now.getTime());
+  })
     .map(({ session: s, legacyMode, legacyBuffer }) => ({
       scheduledAt: s.scheduledAt, durationMinutes: s.durationMinutes,
       // Legacy mixed/in-person bookings have no snapshot. Conservatively retain travel.

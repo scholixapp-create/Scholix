@@ -980,6 +980,7 @@ export const SetTutorBulkPricingResponse = zod.object({
 
 
 
+
 export const ListBookingBatchesResponseItem = zod.object({
   "id": zod.number().int(),
   "parentUserId": zod.number().int(),
@@ -988,6 +989,7 @@ export const ListBookingBatchesResponseItem = zod.object({
   "createdByRole": zod.enum(['parent', 'tutor']),
   "status": zod.enum(['negotiating', 'confirmed', 'declined', 'withdrawn', 'expired', 'cancelled']),
   "activeProposalVersion": zod.number().int(),
+  "awaitingRole": zod.union([zod.literal('parent'),zod.literal('tutor'),zod.literal(null)]).nullable(),
   "currency": zod.string(),
   "expiresAt": zod.string(),
   "createdAt": zod.string(),
@@ -995,6 +997,7 @@ export const ListBookingBatchesResponseItem = zod.object({
   "proposal": zod.object({
   "version": zod.number().int(),
   "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
   "schedule": zod.array(zod.object({
   "position": zod.number().int().min(1),
   "subject": zod.string(),
@@ -1028,8 +1031,49 @@ export const ListBookingBatchesResponseItem = zod.object({
 }),
   "totalAmountCents": zod.number().int(),
   "expiresAt": zod.string(),
-  "createdAt": zod.string()
-})
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}),
+  "proposals": zod.array(zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}))
 })
 export const ListBookingBatchesResponse = zod.array(ListBookingBatchesResponseItem)
 
@@ -1065,6 +1109,7 @@ export const CreateBookingBatchBody = zod.object({
 
 
 
+
 export const CreateBookingBatchResponse = zod.object({
   "id": zod.number().int(),
   "parentUserId": zod.number().int(),
@@ -1073,6 +1118,7 @@ export const CreateBookingBatchResponse = zod.object({
   "createdByRole": zod.enum(['parent', 'tutor']),
   "status": zod.enum(['negotiating', 'confirmed', 'declined', 'withdrawn', 'expired', 'cancelled']),
   "activeProposalVersion": zod.number().int(),
+  "awaitingRole": zod.union([zod.literal('parent'),zod.literal('tutor'),zod.literal(null)]).nullable(),
   "currency": zod.string(),
   "expiresAt": zod.string(),
   "createdAt": zod.string(),
@@ -1080,6 +1126,7 @@ export const CreateBookingBatchResponse = zod.object({
   "proposal": zod.object({
   "version": zod.number().int(),
   "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
   "schedule": zod.array(zod.object({
   "position": zod.number().int().min(1),
   "subject": zod.string(),
@@ -1113,8 +1160,532 @@ export const CreateBookingBatchResponse = zod.object({
 }),
   "totalAmountCents": zod.number().int(),
   "expiresAt": zod.string(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}),
+  "proposals": zod.array(zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}))
 })
+
+
+/**
+ * @summary Get complete batch details and immutable proposal history
+ */
+
+
+
+export const GetBookingBatchParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1)
+})
+
+
+
+
+
+export const GetBookingBatchResponse = zod.object({
+  "id": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "studentId": zod.number().int(),
+  "tutorId": zod.number().int(),
+  "createdByRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['negotiating', 'confirmed', 'declined', 'withdrawn', 'expired', 'cancelled']),
+  "activeProposalVersion": zod.number().int(),
+  "awaitingRole": zod.union([zod.literal('parent'),zod.literal('tutor'),zod.literal(null)]).nullable(),
+  "currency": zod.string(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "paymentStatus": zod.string().nullable(),
+  "proposal": zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}),
+  "proposals": zod.array(zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Explicitly accept the complete active batch proposal
+ */
+
+
+
+export const AcceptBookingBatchParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1)
+})
+
+
+
+
+export const AcceptBookingBatchBody = zod.object({
+  "expectedProposalVersion": zod.number().int().min(1)
+})
+
+
+
+
+
+export const AcceptBookingBatchResponse = zod.object({
+  "id": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "studentId": zod.number().int(),
+  "tutorId": zod.number().int(),
+  "createdByRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['negotiating', 'confirmed', 'declined', 'withdrawn', 'expired', 'cancelled']),
+  "activeProposalVersion": zod.number().int(),
+  "awaitingRole": zod.union([zod.literal('parent'),zod.literal('tutor'),zod.literal(null)]).nullable(),
+  "currency": zod.string(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "paymentStatus": zod.string().nullable(),
+  "proposal": zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}),
+  "proposals": zod.array(zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Decline an incoming batch proposal or withdraw your own pending batch proposal
+ */
+
+
+
+export const DeclineBookingBatchParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1)
+})
+
+
+export const declineBookingBatchBodyReasonMax = 500;
+
+
+
+export const DeclineBookingBatchBody = zod.object({
+  "expectedProposalVersion": zod.number().int().min(1),
+  "reason": zod.string().max(declineBookingBatchBodyReasonMax).nullish()
+})
+
+
+
+
+
+export const DeclineBookingBatchResponse = zod.object({
+  "id": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "studentId": zod.number().int(),
+  "tutorId": zod.number().int(),
+  "createdByRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['negotiating', 'confirmed', 'declined', 'withdrawn', 'expired', 'cancelled']),
+  "activeProposalVersion": zod.number().int(),
+  "awaitingRole": zod.union([zod.literal('parent'),zod.literal('tutor'),zod.literal(null)]).nullable(),
+  "currency": zod.string(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "paymentStatus": zod.string().nullable(),
+  "proposal": zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}),
+  "proposals": zod.array(zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Submit a complete revised batch schedule and pricing counter-proposal
+ */
+
+
+
+export const CounterProposeBookingBatchParams = zod.object({
+  "batchId": zod.coerce.number().int().min(1)
+})
+
+
+export const counterProposeBookingBatchBodyBulkHourlyRateCentsMin = 100;
+export const counterProposeBookingBatchBodyBulkHourlyRateCentsMax = 1000000;
+
+export const counterProposeBookingBatchBodyLessonsItemSubjectMax = 200;
+
+export const counterProposeBookingBatchBodyLessonsItemPriceCentsMin = 100;
+export const counterProposeBookingBatchBodyLessonsItemPriceCentsMax = 1000000;
+
+export const counterProposeBookingBatchBodyLessonsMin = 2;
+export const counterProposeBookingBatchBodyLessonsMax = 20;
+
+
+
+export const CounterProposeBookingBatchBody = zod.object({
+  "expectedProposalVersion": zod.number().int().min(1),
+  "bulkHourlyRateCents": zod.number().int().min(counterProposeBookingBatchBodyBulkHourlyRateCentsMin).max(counterProposeBookingBatchBodyBulkHourlyRateCentsMax).nullish(),
+  "lessons": zod.array(zod.object({
+  "subject": zod.string().min(1).max(counterProposeBookingBatchBodyLessonsItemSubjectMax),
+  "scheduledAt": zod.string().describe('ISO date-time with explicit timezone'),
+  "durationMinutes": zod.union([zod.literal(30),zod.literal(45),zod.literal(60),zod.literal(90)]),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "priceCents": zod.number().int().min(counterProposeBookingBatchBodyLessonsItemPriceCentsMin).max(counterProposeBookingBatchBodyLessonsItemPriceCentsMax).nullish()
+})).min(counterProposeBookingBatchBodyLessonsMin).max(counterProposeBookingBatchBodyLessonsMax)
+})
+
+
+
+
+
+export const CounterProposeBookingBatchResponse = zod.object({
+  "id": zod.number().int(),
+  "parentUserId": zod.number().int(),
+  "studentId": zod.number().int(),
+  "tutorId": zod.number().int(),
+  "createdByRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['negotiating', 'confirmed', 'declined', 'withdrawn', 'expired', 'cancelled']),
+  "activeProposalVersion": zod.number().int(),
+  "awaitingRole": zod.union([zod.literal('parent'),zod.literal('tutor'),zod.literal(null)]).nullable(),
+  "currency": zod.string(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "paymentStatus": zod.string().nullable(),
+  "proposal": zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}),
+  "proposals": zod.array(zod.object({
+  "version": zod.number().int(),
+  "proposerRole": zod.enum(['parent', 'tutor']),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'superseded', 'expired', 'withdrawn']),
+  "schedule": zod.array(zod.object({
+  "position": zod.number().int().min(1),
+  "subject": zod.string(),
+  "scheduledAt": zod.string(),
+  "durationMinutes": zod.number().int(),
+  "lessonMode": zod.enum(['online', 'in_person']),
+  "location": zod.string().nullable()
+})),
+  "priceBreakdown": zod.object({
+  "ordinarySubtotalCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "totalCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int(),
+  "lessons": zod.array(zod.object({
+  "position": zod.number().int(),
+  "ordinaryPriceCents": zod.number().int(),
+  "bulkPriceCents": zod.number().int(),
+  "parentSavingsCents": zod.number().int(),
+  "normalCommissionRateBps": zod.number().int(),
+  "effectiveCommissionRateBps": zod.number().int(),
+  "commissionTier": zod.enum(['first_student_free', 'first_session_free', 'standard', 'growth', 'established', 'expert']),
+  "commissionExempt": zod.boolean(),
+  "tutorEarningsCents": zod.number().int(),
+  "scholixCommissionCents": zod.number().int()
+}))
+}),
+  "totalAmountCents": zod.number().int(),
+  "expiresAt": zod.string(),
+  "createdAt": zod.string(),
+  "respondedAt": zod.string().nullable()
+}))
 })
 
 
@@ -1128,11 +1699,13 @@ export const GetTutorAvailableSlotsParams = zod.object({
 
 
 
+
 export const GetTutorAvailableSlotsQueryParams = zod.object({
   "lessonMode": zod.enum(['online', 'in_person']).optional(),
   "date": zod.coerce.string().describe('YYYY-MM-DD'),
   "duration": zod.coerce.number().int().describe('Session duration in minutes'),
-  "studentId": zod.coerce.number().int().min(1).optional().describe('Optional student for an authenticated tutor\'s relationship-specific availability')
+  "studentId": zod.coerce.number().int().min(1).optional().describe('Optional student for an authenticated tutor\'s relationship-specific availability'),
+  "excludeBatchId": zod.coerce.number().int().min(1).optional().describe('Optional negotiating batch ID whose own pending reservations are excluded for counter-proposal slot selection')
 })
 
 export const GetTutorAvailableSlotsResponse = zod.object({

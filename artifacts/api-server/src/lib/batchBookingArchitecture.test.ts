@@ -49,3 +49,21 @@ test("single-session payment and decision paths reject batch lessons without blo
   assert.match(requests, /isNull\(sessionsTable\.batchId\)/);
   assert.match(requests, /if \(initial\.batchId\) throw new BookingError/);
 });
+
+test("Phase 3 negotiation routes require authentication and preserve immutable proposal history", async () => {
+  const routes = await readFile(new URL("src/routes/bookingBatches.ts", root), "utf8");
+  assert.match(routes, /router\.get\("\/booking-batches\/:batchId",\s*requireAuth/);
+  assert.match(routes, /router\.post\("\/booking-batches\/:batchId\/accept",\s*requireAuth/);
+  assert.match(routes, /router\.post\("\/booking-batches\/:batchId\/decline",\s*requireAuth/);
+  assert.match(routes, /router\.post\("\/booking-batches\/:batchId\/counter-proposals",\s*requireAuth/);
+
+  const service = await readFile(new URL("./batchBooking.ts", import.meta.url), "utf8");
+  // Proposals are strictly append-only; never update or delete bookingBatchProposalsTable.
+  assert.doesNotMatch(service, /update\(bookingBatchProposalsTable\)/);
+  assert.doesNotMatch(service, /delete\(bookingBatchProposalsTable\)/);
+  assert.match(service, /excludeBatchId: batch\.id/);
+  assert.match(service, /eventType: "proposal_superseded"/);
+  assert.match(service, /eventType: "proposal_accepted"/);
+  assert.match(service, /"proposal_declined"/);
+  assert.match(service, /tx\.insert\(sessionFinancialSnapshotsTable\)/);
+});

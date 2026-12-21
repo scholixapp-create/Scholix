@@ -882,6 +882,111 @@ paths:
         "404": { description: "Tutor, student, or linked relationship not found" }
         "409": { description: The entire batch could not be reserved or priced }
 
+  /booking-batches/{batchId}:
+    get:
+      operationId: getBookingBatch
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Get complete batch details and immutable proposal history
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Complete batch details including all proposal versions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingBatch" }
+        "401": { description: Authentication required }
+        "403": { description: Access denied for this batch }
+        "404": { description: Batch not found }
+
+  /booking-batches/{batchId}/accept:
+    post:
+      operationId: acceptBookingBatch
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Explicitly accept the complete active batch proposal
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AcceptBookingBatchInput" }
+      responses:
+        "200":
+          description: Batch proposal accepted and all lessons confirmed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingBatch" }
+        "400": { description: Invalid acceptance request }
+        "401": { description: Authentication required }
+        "403": { description: Only the non-proposing party can accept this proposal }
+        "404": { description: Batch not found }
+        "409": { description: "Batch is no longer negotiating, expired, or proposal version changed" }
+
+  /booking-batches/{batchId}/decline:
+    post:
+      operationId: declineBookingBatch
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Decline an incoming batch proposal or withdraw your own pending batch proposal
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeclineBookingBatchInput" }
+      responses:
+        "200":
+          description: Batch declined or withdrawn and all pending slots released
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingBatch" }
+        "400": { description: Invalid decline request }
+        "401": { description: Authentication required }
+        "403": { description: Only the owning parent or tutor can decline or withdraw this batch }
+        "404": { description: Batch not found }
+        "409": { description: "Batch is no longer negotiating, expired, or proposal version changed" }
+
+  /booking-batches/{batchId}/counter-proposals:
+    post:
+      operationId: counterProposeBookingBatch
+      security: [{ bearerAuth: [] }]
+      tags: [booking-batches]
+      summary: Submit a complete revised batch schedule and pricing counter-proposal
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CounterProposeBookingBatchInput" }
+      responses:
+        "201":
+          description: Counter-proposal created and all revised slots atomically reserved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingBatch" }
+        "400": { description: "Invalid schedule, duration, lesson count, or pricing" }
+        "401": { description: Authentication required }
+        "403": { description: Only the responding parent or tutor can submit a counter-proposal }
+        "404": { description: Batch not found }
+        "409": { description: "Proposal version mismatch, expired batch, or slot unavailable" }
+
   /tutors/{tutorId}/available-slots:
     get:
       operationId: getTutorAvailableSlots
@@ -915,6 +1020,13 @@ paths:
             type: integer
             minimum: 1
           description: "Optional student for an authenticated tutor's relationship-specific availability"
+        - name: excludeBatchId
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: "Optional negotiating batch ID whose own pending reservations are excluded for counter-proposal slot selection"
       responses:
         "200":
           description: Available start times
@@ -2347,12 +2459,52 @@ components:
           items: { $ref: "#/components/schemas/BookingBatchPriceLesson" }
       required: [ordinarySubtotalCents, parentSavingsCents, totalCents, normalCommissionRateBps, effectiveCommissionRateBps, commissionTier, commissionExempt, tutorEarningsCents, scholixCommissionCents, lessons]
 
+    BookingBatchCounterLessonInput:
+      type: object
+      additionalProperties: false
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 200 }
+        scheduledAt: { type: string, description: "ISO date-time with explicit timezone" }
+        durationMinutes: { type: integer, enum: [30, 45, 60, 90] }
+        lessonMode: { type: string, enum: [online, in_person] }
+        priceCents: { type: ["integer", "null"], minimum: 100, maximum: 1000000 }
+      required: [subject, scheduledAt, durationMinutes, lessonMode]
+
+    CounterProposeBookingBatchInput:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedProposalVersion: { type: integer, minimum: 1 }
+        bulkHourlyRateCents: { type: ["integer", "null"], minimum: 100, maximum: 1000000 }
+        lessons:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items: { $ref: "#/components/schemas/BookingBatchCounterLessonInput" }
+      required: [expectedProposalVersion, lessons]
+
+    AcceptBookingBatchInput:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedProposalVersion: { type: integer, minimum: 1 }
+      required: [expectedProposalVersion]
+
+    DeclineBookingBatchInput:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedProposalVersion: { type: integer, minimum: 1 }
+        reason: { type: ["string", "null"], maxLength: 500 }
+      required: [expectedProposalVersion]
+
     BookingBatchProposal:
       type: object
       additionalProperties: false
       properties:
         version: { type: integer }
         proposerRole: { type: string, enum: [parent, tutor] }
+        status: { type: string, enum: [pending, accepted, declined, superseded, expired, withdrawn] }
         schedule:
           type: array
           items: { $ref: "#/components/schemas/BookingBatchProposalLesson" }
@@ -2360,7 +2512,8 @@ components:
         totalAmountCents: { type: integer }
         expiresAt: { type: string }
         createdAt: { type: string }
-      required: [version, proposerRole, schedule, priceBreakdown, totalAmountCents, expiresAt, createdAt]
+        respondedAt: { type: ["string", "null"] }
+      required: [version, proposerRole, status, schedule, priceBreakdown, totalAmountCents, expiresAt, createdAt, respondedAt]
 
     BookingBatch:
       type: object
@@ -2373,12 +2526,16 @@ components:
         createdByRole: { type: string, enum: [parent, tutor] }
         status: { type: string, enum: [negotiating, confirmed, declined, withdrawn, expired, cancelled] }
         activeProposalVersion: { type: integer }
+        awaitingRole: { type: ["string", "null"], enum: [parent, tutor, null] }
         currency: { type: string }
         expiresAt: { type: string }
         createdAt: { type: string }
         paymentStatus: { type: ["string", "null"] }
         proposal: { $ref: "#/components/schemas/BookingBatchProposal" }
-      required: [id, parentUserId, studentId, tutorId, createdByRole, status, activeProposalVersion, currency, expiresAt, createdAt, paymentStatus, proposal]
+        proposals:
+          type: array
+          items: { $ref: "#/components/schemas/BookingBatchProposal" }
+      required: [id, parentUserId, studentId, tutorId, createdByRole, status, activeProposalVersion, awaitingRole, currency, expiresAt, createdAt, paymentStatus, proposal, proposals]
 
     AvailabilitySlot:
       type: object

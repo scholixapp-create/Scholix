@@ -737,6 +737,73 @@ export interface BookingBatchPriceBreakdown {
   lessons: BookingBatchPriceLesson[];
 }
 
+export type BookingBatchCounterLessonInputDurationMinutes = typeof BookingBatchCounterLessonInputDurationMinutes[keyof typeof BookingBatchCounterLessonInputDurationMinutes];
+
+
+export const BookingBatchCounterLessonInputDurationMinutes = {
+  NUMBER_30: 30,
+  NUMBER_45: 45,
+  NUMBER_60: 60,
+  NUMBER_90: 90,
+} as const;
+
+export type BookingBatchCounterLessonInputLessonMode = typeof BookingBatchCounterLessonInputLessonMode[keyof typeof BookingBatchCounterLessonInputLessonMode];
+
+
+export const BookingBatchCounterLessonInputLessonMode = {
+  online: 'online',
+  in_person: 'in_person',
+} as const;
+
+export interface BookingBatchCounterLessonInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  subject: string;
+  /** ISO date-time with explicit timezone */
+  scheduledAt: string;
+  durationMinutes: BookingBatchCounterLessonInputDurationMinutes;
+  lessonMode: BookingBatchCounterLessonInputLessonMode;
+  /**
+     * @minimum 100
+     * @maximum 1000000
+     * @nullable
+     */
+  priceCents?: number | null;
+}
+
+export interface CounterProposeBookingBatchInput {
+  /** @minimum 1 */
+  expectedProposalVersion: number;
+  /**
+     * @minimum 100
+     * @maximum 1000000
+     * @nullable
+     */
+  bulkHourlyRateCents?: number | null;
+  /**
+     * @minItems 2
+     * @maxItems 20
+     */
+  lessons: BookingBatchCounterLessonInput[];
+}
+
+export interface AcceptBookingBatchInput {
+  /** @minimum 1 */
+  expectedProposalVersion: number;
+}
+
+export interface DeclineBookingBatchInput {
+  /** @minimum 1 */
+  expectedProposalVersion: number;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  reason?: string | null;
+}
+
 export type BookingBatchProposalProposerRole = typeof BookingBatchProposalProposerRole[keyof typeof BookingBatchProposalProposerRole];
 
 
@@ -745,14 +812,29 @@ export const BookingBatchProposalProposerRole = {
   tutor: 'tutor',
 } as const;
 
+export type BookingBatchProposalStatus = typeof BookingBatchProposalStatus[keyof typeof BookingBatchProposalStatus];
+
+
+export const BookingBatchProposalStatus = {
+  pending: 'pending',
+  accepted: 'accepted',
+  declined: 'declined',
+  superseded: 'superseded',
+  expired: 'expired',
+  withdrawn: 'withdrawn',
+} as const;
+
 export interface BookingBatchProposal {
   version: number;
   proposerRole: BookingBatchProposalProposerRole;
+  status: BookingBatchProposalStatus;
   schedule: BookingBatchProposalLesson[];
   priceBreakdown: BookingBatchPriceBreakdown;
   totalAmountCents: number;
   expiresAt: string;
   createdAt: string;
+  /** @nullable */
+  respondedAt: string | null;
 }
 
 export type BookingBatchCreatedByRole = typeof BookingBatchCreatedByRole[keyof typeof BookingBatchCreatedByRole];
@@ -775,6 +857,17 @@ export const BookingBatchStatus = {
   cancelled: 'cancelled',
 } as const;
 
+/**
+ * @nullable
+ */
+export type BookingBatchAwaitingRole = typeof BookingBatchAwaitingRole[keyof typeof BookingBatchAwaitingRole] | null;
+
+
+export const BookingBatchAwaitingRole = {
+  parent: 'parent',
+  tutor: 'tutor',
+} as const;
+
 export interface BookingBatch {
   id: number;
   parentUserId: number;
@@ -783,12 +876,15 @@ export interface BookingBatch {
   createdByRole: BookingBatchCreatedByRole;
   status: BookingBatchStatus;
   activeProposalVersion: number;
+  /** @nullable */
+  awaitingRole: BookingBatchAwaitingRole;
   currency: string;
   expiresAt: string;
   createdAt: string;
   /** @nullable */
   paymentStatus: string | null;
   proposal: BookingBatchProposal;
+  proposals: BookingBatchProposal[];
 }
 
 /**
@@ -1481,6 +1577,11 @@ duration: number;
  * @minimum 1
  */
 studentId?: number;
+/**
+ * Optional negotiating batch ID whose own pending reservations are excluded for counter-proposal slot selection
+ * @minimum 1
+ */
+excludeBatchId?: number;
 };
 
 export type GetTutorAvailableSlotsLessonMode = typeof GetTutorAvailableSlotsLessonMode[keyof typeof GetTutorAvailableSlotsLessonMode];

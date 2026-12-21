@@ -499,7 +499,7 @@ export default function TutorSessions() {
       <section className="max-w-2xl mx-auto mb-8 space-y-4" data-testid="section-tutor-batches">
         <div>
           <h2 className="text-sm font-semibold text-foreground">Batch requests and offers</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">See full schedules, expiry and simulated authorization. No batch decision or negotiation is available in Phase 2.</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Review full schedules, pricing, and proposal history to accept, decline, or counter-propose a complete batch.</p>
         </div>
         {tutorId && tutorProfile && (
           <BookingBatchComposer

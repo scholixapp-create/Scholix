@@ -1,5 +1,5 @@
 import { Router, type Response } from "express";
-import { db, tutorsTable, usersTable, availabilityTable, tutorAvailabilityOverridesTable, tutorUnavailablePeriodsTable, studentsTable, sessionsTable, invoicesTable, tutorComplianceTable, tutorRelationshipsTable } from "@workspace/db";
+import { db, bookingBatchesTable, tutorsTable, usersTable, availabilityTable, tutorAvailabilityOverridesTable, tutorUnavailablePeriodsTable, studentsTable, sessionsTable, invoicesTable, tutorComplianceTable, tutorRelationshipsTable } from "@workspace/db";
 import { eq, inArray, and, isNotNull, isNull, lte, gte, asc, desc, sql } from "drizzle-orm";
 import { UpdateTutorProfileBody, SetTutorAvailabilityBody, CreateTutorUnavailablePeriodBody, CreateTutorLessonOfferBody, SetTutorBulkPricingBody, SetTutorBulkPricingResponse, GetTutorCalendarFeedResponse, EnableTutorCalendarFeedResponse, GetTutorParentProfileParams, GetTutorParentProfileResponse, GetTutorAvailabilityOverridesParams, GetTutorAvailabilityOverridesResponse, UpsertTutorAvailabilityOverrideParams, UpsertTutorAvailabilityOverrideBody, UpsertTutorAvailabilityOverrideResponse, DeleteTutorAvailabilityOverrideParams } from "@workspace/api-zod";
 import { requireAuth, getUserIdFromBearer, type AuthRequest } from "../lib/authMiddleware";
@@ -844,8 +844,36 @@ router.get("/tutors/:tutorId/available-slots", async (req, res) => {
       }
       parentId = link.parentId;
     }
+    let excludeBatchId: number | undefined;
+    if (req.query.excludeBatchId !== undefined) {
+      const candidateBatchId = Number(req.query.excludeBatchId);
+      if (!Number.isSafeInteger(candidateBatchId) || candidateBatchId <= 0) {
+        res.status(400).json({ error: "Invalid batch ID" }); return;
+      }
+      const callerUserId = await getUserIdFromBearer(req.headers.authorization);
+      const [batch] = await db.select({
+        id: bookingBatchesTable.id,
+        tutorId: bookingBatchesTable.tutorId,
+        parentUserId: bookingBatchesTable.parentUserId,
+        status: bookingBatchesTable.status,
+      }).from(bookingBatchesTable)
+        .where(eq(bookingBatchesTable.id, candidateBatchId))
+        .limit(1);
+      if (
+        !batch
+        || batch.tutorId !== tutorId
+        || batch.status !== "negotiating"
+        || !callerUserId
+        || (callerUserId !== batch.parentUserId && callerUserId !== tutor.userId)
+      ) {
+        res.status(403).json({ error: "Batch slot preview is only available to the negotiating parent or tutor" });
+        return;
+      }
+      parentId = batch.parentUserId;
+      excludeBatchId = batch.id;
+    }
     const { buffer, ...result } = await tutorSlots(db, tutor, parentId, String(req.query.date ?? ""),
-      Number(req.query.duration), mode as LessonMode | undefined);
+      Number(req.query.duration), mode as LessonMode | undefined, new Date(), { excludeBatchId });
     res.setHeader("Cache-Control", "no-store");
     res.json(result);
   } catch (err) {

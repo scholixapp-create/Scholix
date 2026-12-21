@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AcceptBookingBatchInput,
   AccountDeletionRequest,
   AccountRemovalResult,
   AdminInformationRequestInput,
@@ -41,9 +42,11 @@ import type {
   AvailableSlotsResponse,
   BookingBatch,
   BookingBatchInput,
+  CounterProposeBookingBatchInput,
   CreateSessionBody,
   CreateSessionReviewBody,
   CreateStudentBody,
+  DeclineBookingBatchInput,
   DeletionRequestDecision,
   EducationDecision,
   EducationProposal,
@@ -3894,6 +3897,374 @@ export const useCreateBookingBatch = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateBookingBatchMutationOptions(options), queryClient);
+    }
+
+export const getGetBookingBatchUrl = (batchId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}`
+}
+
+/**
+ * @summary Get complete batch details and immutable proposal history
+ */
+export const getBookingBatch = async (batchId: number, options?: Parameters<typeof customFetch>[1]): Promise<BookingBatch> => {
+
+  return customFetch<BookingBatch>(getGetBookingBatchUrl(batchId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBookingBatchQueryKey = (batchId: number,) => {
+    return [
+    `/api/booking-batches/${batchId}`
+    ] as const;
+    }
+
+
+export const getGetBookingBatchQueryOptions = <TData = Awaited<ReturnType<typeof getBookingBatch>>, TError = ErrorType<void>>(batchId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookingBatch>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBookingBatchQueryKey(batchId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBookingBatch>>> = ({ signal }) => getBookingBatch(batchId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: batchId !== null && batchId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBookingBatch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetBookingBatchQueryResult = NonNullable<Awaited<ReturnType<typeof getBookingBatch>>>
+export type GetBookingBatchQueryError = ErrorType<void>
+
+
+export function useGetBookingBatch<TData = Awaited<ReturnType<typeof getBookingBatch>>, TError = ErrorType<void>>(
+ batchId: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookingBatch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBookingBatch>>,
+          TError,
+          Awaited<ReturnType<typeof getBookingBatch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBookingBatch<TData = Awaited<ReturnType<typeof getBookingBatch>>, TError = ErrorType<void>>(
+ batchId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookingBatch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBookingBatch>>,
+          TError,
+          Awaited<ReturnType<typeof getBookingBatch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBookingBatch<TData = Awaited<ReturnType<typeof getBookingBatch>>, TError = ErrorType<void>>(
+ batchId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookingBatch>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get complete batch details and immutable proposal history
+ */
+
+export function useGetBookingBatch<TData = Awaited<ReturnType<typeof getBookingBatch>>, TError = ErrorType<void>>(
+ batchId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookingBatch>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetBookingBatchQueryOptions(batchId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAcceptBookingBatchUrl = (batchId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}/accept`
+}
+
+/**
+ * @summary Explicitly accept the complete active batch proposal
+ */
+export const acceptBookingBatch = async (batchId: number,
+    acceptBookingBatchInput: AcceptBookingBatchInput, options?: Parameters<typeof customFetch>[1]): Promise<BookingBatch> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BookingBatch>(getAcceptBookingBatchUrl(batchId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(acceptBookingBatchInput)
+  }
+);}
+
+
+
+
+
+export const getAcceptBookingBatchMutationKey = () => ['acceptBookingBatch'] as const;
+
+export const getAcceptBookingBatchMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptBookingBatch>>, TError,AcceptBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptBookingBatch>>, TError,AcceptBookingBatchMutationVariables, TContext> => {
+
+const mutationKey = getAcceptBookingBatchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptBookingBatch>>, AcceptBookingBatchMutationVariables> = (props) => {
+          const {batchId,data} = props ?? {};
+
+          return  acceptBookingBatch(batchId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptBookingBatchMutationResult = NonNullable<Awaited<ReturnType<typeof acceptBookingBatch>>>
+    export type AcceptBookingBatchMutationBody = BodyType<AcceptBookingBatchInput>
+    export type AcceptBookingBatchMutationError = ErrorType<void>
+    export type AcceptBookingBatchMutationVariables = {batchId: number;data: BodyType<AcceptBookingBatchInput>}
+
+    /**
+ * @summary Explicitly accept the complete active batch proposal
+ */
+export const useAcceptBookingBatch = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptBookingBatch>>, TError,AcceptBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptBookingBatch>>,
+        TError,
+        AcceptBookingBatchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAcceptBookingBatchMutationOptions(options), queryClient);
+    }
+
+export const getDeclineBookingBatchUrl = (batchId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}/decline`
+}
+
+/**
+ * @summary Decline an incoming batch proposal or withdraw your own pending batch proposal
+ */
+export const declineBookingBatch = async (batchId: number,
+    declineBookingBatchInput: DeclineBookingBatchInput, options?: Parameters<typeof customFetch>[1]): Promise<BookingBatch> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BookingBatch>(getDeclineBookingBatchUrl(batchId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(declineBookingBatchInput)
+  }
+);}
+
+
+
+
+
+export const getDeclineBookingBatchMutationKey = () => ['declineBookingBatch'] as const;
+
+export const getDeclineBookingBatchMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof declineBookingBatch>>, TError,DeclineBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof declineBookingBatch>>, TError,DeclineBookingBatchMutationVariables, TContext> => {
+
+const mutationKey = getDeclineBookingBatchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof declineBookingBatch>>, DeclineBookingBatchMutationVariables> = (props) => {
+          const {batchId,data} = props ?? {};
+
+          return  declineBookingBatch(batchId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeclineBookingBatchMutationResult = NonNullable<Awaited<ReturnType<typeof declineBookingBatch>>>
+    export type DeclineBookingBatchMutationBody = BodyType<DeclineBookingBatchInput>
+    export type DeclineBookingBatchMutationError = ErrorType<void>
+    export type DeclineBookingBatchMutationVariables = {batchId: number;data: BodyType<DeclineBookingBatchInput>}
+
+    /**
+ * @summary Decline an incoming batch proposal or withdraw your own pending batch proposal
+ */
+export const useDeclineBookingBatch = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof declineBookingBatch>>, TError,DeclineBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof declineBookingBatch>>,
+        TError,
+        DeclineBookingBatchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeclineBookingBatchMutationOptions(options), queryClient);
+    }
+
+export const getCounterProposeBookingBatchUrl = (batchId: number,) => {
+
+
+
+
+  return `/api/booking-batches/${batchId}/counter-proposals`
+}
+
+/**
+ * @summary Submit a complete revised batch schedule and pricing counter-proposal
+ */
+export const counterProposeBookingBatch = async (batchId: number,
+    counterProposeBookingBatchInput: CounterProposeBookingBatchInput, options?: Parameters<typeof customFetch>[1]): Promise<BookingBatch> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BookingBatch>(getCounterProposeBookingBatchUrl(batchId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(counterProposeBookingBatchInput)
+  }
+);}
+
+
+
+
+
+export const getCounterProposeBookingBatchMutationKey = () => ['counterProposeBookingBatch'] as const;
+
+export const getCounterProposeBookingBatchMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof counterProposeBookingBatch>>, TError,CounterProposeBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof counterProposeBookingBatch>>, TError,CounterProposeBookingBatchMutationVariables, TContext> => {
+
+const mutationKey = getCounterProposeBookingBatchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof counterProposeBookingBatch>>, CounterProposeBookingBatchMutationVariables> = (props) => {
+          const {batchId,data} = props ?? {};
+
+          return  counterProposeBookingBatch(batchId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CounterProposeBookingBatchMutationResult = NonNullable<Awaited<ReturnType<typeof counterProposeBookingBatch>>>
+    export type CounterProposeBookingBatchMutationBody = BodyType<CounterProposeBookingBatchInput>
+    export type CounterProposeBookingBatchMutationError = ErrorType<void>
+    export type CounterProposeBookingBatchMutationVariables = {batchId: number;data: BodyType<CounterProposeBookingBatchInput>}
+
+    /**
+ * @summary Submit a complete revised batch schedule and pricing counter-proposal
+ */
+export const useCounterProposeBookingBatch = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof counterProposeBookingBatch>>, TError,CounterProposeBookingBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof counterProposeBookingBatch>>,
+        TError,
+        CounterProposeBookingBatchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCounterProposeBookingBatchMutationOptions(options), queryClient);
     }
 
 export const getGetTutorAvailableSlotsUrl = (tutorId: number,

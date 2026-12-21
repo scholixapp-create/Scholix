@@ -187,7 +187,7 @@ export default function ParentDashboard() {
       <section className="mb-6" data-testid="section-parent-batches">
         <div className="mb-3">
           <h2 className="text-sm font-semibold text-foreground">Batch requests and offers</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">Review complete multi-lesson schedules and simulated payment status.</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Review complete multi-lesson schedules, proposal history, and accept, decline, or counter-propose.</p>
         </div>
         <BookingBatchList mode="parent" />
       </section>
