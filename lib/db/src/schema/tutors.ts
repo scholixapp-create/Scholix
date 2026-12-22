@@ -1,8 +1,16 @@
-import { pgTable, serial, integer, text, real, boolean, timestamp, check } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, real, boolean, timestamp, check, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
+
+export type StripeRequirementsSummary = {
+  currentlyDue?: string[];
+  eventuallyDue?: string[];
+  pastDue?: string[];
+  disabledReason?: string | null;
+  lastSyncedAt?: string | null;
+};
 
 export const tutorsTable = pgTable("tutors", {
   id: serial("id").primaryKey(),
@@ -37,9 +45,21 @@ export const tutorsTable = pgTable("tutors", {
   wwccVerifiedAt: timestamp("wwcc_verified_at"),
   wwccVerificationMethod: text("wwcc_verification_method"),
   wwccVerificationNotes: text("wwcc_verification_notes"),
+  // Stripe Connect V2 (AU recipient account)
+  stripeAccountId: text("stripe_account_id"),
+  stripeAccountCountry: text("stripe_account_country").notNull().default("AU"),
+  stripeEntityType: text("stripe_entity_type").notNull().default("individual"),
+  stripeOnboardingStatus: text("stripe_onboarding_status").notNull().default("not_connected"),
+  stripeTransfersCapabilityStatus: text("stripe_transfers_capability_status").notNull().default("inactive"),
+  stripeRequirementsSummary: jsonb("stripe_requirements_summary").$type<StripeRequirementsSummary>().notNull().default({}),
+  stripeLiabilityArrangement: text("stripe_liability_arrangement").notNull().default("fees:application,losses:stripe"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   check("tutors_bulk_hourly_rate_positive_check", sql`${table.bulkHourlyRateCents} IS NULL OR ${table.bulkHourlyRateCents} > 0`),
+  uniqueIndex("tutors_stripe_account_id_uidx").on(table.stripeAccountId).where(sql`${table.stripeAccountId} IS NOT NULL`),
+  check("tutors_stripe_entity_type_check", sql`${table.stripeEntityType} IN ('individual', 'company')`),
+  check("tutors_stripe_onboarding_status_check", sql`${table.stripeOnboardingStatus} IN ('not_connected', 'pending', 'restricted', 'complete')`),
+  check("tutors_stripe_transfers_capability_check", sql`${table.stripeTransfersCapabilityStatus} IN ('inactive', 'pending', 'active', 'restricted')`),
 ]);
 
 export const insertTutorSchema = createInsertSchema(tutorsTable).omit({ id: true, createdAt: true });

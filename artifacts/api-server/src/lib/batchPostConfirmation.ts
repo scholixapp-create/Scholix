@@ -29,6 +29,8 @@ import { createNotification } from "./notify";
 import { bookingStatusEmailHtml } from "./email";
 import { config } from "./config";
 import { logger } from "./logger";
+import { isStripeTestModeConfigured } from "./stripeClient";
+import { createStripeBatchRefund } from "./stripeConnectService";
 
 type Actor = { id: number; role: string; parentApproved?: boolean };
 
@@ -270,6 +272,23 @@ export async function cancelConfirmedBatchLesson(
     }
 
     if (policy.cardRefundCents > 0 && payment) {
+      let stripeRefundId: string | null = null;
+      let refundStatus: "pending" | "succeeded" | "failed" = "succeeded";
+      let providerRef = `beta-refund-session-${session.id}`;
+      if (payment.provider === "stripe" && payment.stripePaymentIntentId && isStripeTestModeConfigured()) {
+        const stripeRes = await createStripeBatchRefund({
+          batchId: batch.id,
+          stripePaymentIntentId: payment.stripePaymentIntentId,
+          amountCents: policy.cardRefundCents,
+          sessionId: session.id,
+          reason: reason?.trim() || "Tutor cancelled confirmed batch lesson",
+          idempotencyKey: `session-${session.id}-tutor-cancel-refund`,
+        });
+        stripeRefundId = stripeRes.stripeRefundId;
+        refundStatus = stripeRes.status;
+        providerRef = stripeRes.stripeRefundId;
+      }
+
       await tx.insert(batchRefundsTable).values({
         batchId: batch.id,
         paymentId: payment.id,
@@ -277,9 +296,10 @@ export async function cancelConfirmedBatchLesson(
         batchPosition: session.batchPosition!,
         amountCents: policy.cardRefundCents,
         currency: snapshot.currency,
-        status: "succeeded",
+        status: refundStatus,
         reason: reason?.trim() || "Tutor cancelled confirmed batch lesson",
-        providerReference: `beta-refund-session-${session.id}`,
+        providerReference: providerRef,
+        stripeRefundId,
         idempotencyKey: `session-${session.id}-tutor-cancel-refund`,
         actorUserId: actor.id,
       });
@@ -288,7 +308,7 @@ export async function cancelConfirmedBatchLesson(
         eventType: "refunded",
         amountCents: policy.cardRefundCents,
         currency: snapshot.currency,
-        providerReference: `beta-refund-session-${session.id}`,
+        providerReference: providerRef,
         idempotencyKey: `session-${session.id}-tutor-cancel-payment-refunded`,
       });
       await tx.insert(bookingBatchEventsTable).values({
@@ -859,6 +879,23 @@ export async function adminRefundBookingBatch(
       batchPosition = session.batchPosition;
     }
 
+    let stripeRefundId: string | null = null;
+    let refundStatus: "pending" | "succeeded" | "failed" = "succeeded";
+    let providerRef = `beta-admin-refund-${batchId}-${input.idempotencyKey}`;
+    if (payment.provider === "stripe" && payment.stripePaymentIntentId && isStripeTestModeConfigured()) {
+      const stripeRes = await createStripeBatchRefund({
+        batchId,
+        stripePaymentIntentId: payment.stripePaymentIntentId,
+        amountCents: input.amountCents,
+        sessionId: input.sessionId ?? null,
+        reason: input.reason.trim(),
+        idempotencyKey: input.idempotencyKey,
+      });
+      stripeRefundId = stripeRes.stripeRefundId;
+      refundStatus = stripeRes.status;
+      providerRef = stripeRes.stripeRefundId;
+    }
+
     const [refund] = await tx.insert(batchRefundsTable).values({
       batchId,
       paymentId: payment.id,
@@ -866,9 +903,10 @@ export async function adminRefundBookingBatch(
       batchPosition,
       amountCents: input.amountCents,
       currency: payment.currency,
-      status: "succeeded",
+      status: refundStatus,
       reason: input.reason.trim(),
-      providerReference: `beta-admin-refund-${batchId}-${input.idempotencyKey}`,
+      providerReference: providerRef,
+      stripeRefundId,
       idempotencyKey: input.idempotencyKey,
       actorUserId: actor.id,
     }).returning();
@@ -972,6 +1010,23 @@ export async function adminResolveNoShowDispute(
         const [payment] = await tx.select().from(batchPaymentsTable)
           .where(eq(batchPaymentsTable.batchId, batch.id)).for("update");
         if (payment && payment.capturedAmountCents >= snapshot.bulkPriceCents) {
+          let stripeRefundId: string | null = null;
+          let refundStatus: "pending" | "succeeded" | "failed" = "succeeded";
+          let providerRef = `beta-dispute-refund-${dispute.id}`;
+          if (payment.provider === "stripe" && payment.stripePaymentIntentId && isStripeTestModeConfigured()) {
+            const stripeRes = await createStripeBatchRefund({
+              batchId: batch.id,
+              stripePaymentIntentId: payment.stripePaymentIntentId,
+              amountCents: snapshot.bulkPriceCents,
+              sessionId: session.id,
+              reason: `Dispute #${dispute.id} overturned: ${input.notes.trim()}`,
+              idempotencyKey: `${input.idempotencyKey}-refund`,
+            });
+            stripeRefundId = stripeRes.stripeRefundId;
+            refundStatus = stripeRes.status;
+            providerRef = stripeRes.stripeRefundId;
+          }
+
           await tx.insert(batchRefundsTable).values({
             batchId: batch.id,
             paymentId: payment.id,
@@ -979,9 +1034,10 @@ export async function adminResolveNoShowDispute(
             batchPosition: session.batchPosition!,
             amountCents: snapshot.bulkPriceCents,
             currency: snapshot.currency,
-            status: "succeeded",
+            status: refundStatus,
             reason: `Dispute #${dispute.id} overturned: ${input.notes.trim()}`,
-            providerReference: `beta-dispute-refund-${dispute.id}`,
+            providerReference: providerRef,
+            stripeRefundId,
             idempotencyKey: `${input.idempotencyKey}-refund`,
             actorUserId: actor.id,
           });
@@ -990,7 +1046,7 @@ export async function adminResolveNoShowDispute(
             eventType: "refunded",
             amountCents: snapshot.bulkPriceCents,
             currency: snapshot.currency,
-            providerReference: `beta-dispute-refund-${dispute.id}`,
+            providerReference: providerRef,
             idempotencyKey: `${input.idempotencyKey}-payment-event`,
           });
         } else {

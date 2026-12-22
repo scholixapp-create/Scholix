@@ -601,6 +601,10 @@ import {
   recordBatchChargeback,
   simulateTransferState,
 } from "../lib/batchPhase5Service";
+import {
+  executeStripeTutorTransfer,
+  reverseStripeTutorTransfer,
+} from "../lib/stripeConnectService";
 import { BookingError } from "../lib/scheduling";
 
 router.get("/admin/email-status", (_req, res) => {
@@ -667,6 +671,43 @@ router.post("/admin/payout-transfers/:transferId/simulate-state", async (req, re
       idempotencyKey: idempotencyKey.trim(),
     });
     res.json(updated);
+  } catch (err) {
+    if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    throw err;
+  }
+});
+
+router.post("/admin/payout-transfers/:transferId/execute-stripe", async (req, res) => {
+  try {
+    const transferId = Number(req.params.transferId);
+    const { idempotencyKey } = req.body ?? {};
+    if (!Number.isSafeInteger(transferId) || transferId <= 0 || typeof idempotencyKey !== "string" || idempotencyKey.trim().length < 8) {
+      res.status(400).json({ error: "Provide a valid transferId and idempotencyKey" });
+      return;
+    }
+    const result = await executeStripeTutorTransfer((req as unknown as AuthRequest).user, transferId, {
+      idempotencyKey: idempotencyKey.trim(),
+    });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    throw err;
+  }
+});
+
+router.post("/admin/payout-transfers/:transferId/reverse-stripe", async (req, res) => {
+  try {
+    const transferId = Number(req.params.transferId);
+    const { idempotencyKey, reason } = req.body ?? {};
+    if (!Number.isSafeInteger(transferId) || transferId <= 0 || typeof idempotencyKey !== "string" || idempotencyKey.trim().length < 8) {
+      res.status(400).json({ error: "Provide a valid transferId and idempotencyKey" });
+      return;
+    }
+    const result = await reverseStripeTutorTransfer((req as unknown as AuthRequest).user, transferId, {
+      idempotencyKey: idempotencyKey.trim(),
+      reason: typeof reason === "string" ? reason : null,
+    });
+    res.json(result);
   } catch (err) {
     if (err instanceof BookingError) { res.status(err.statusCode).json({ error: err.message }); return; }
     throw err;

@@ -44,6 +44,13 @@ import {
   releaseParentCreditReservationInTx,
   reserveParentCreditsInTx,
 } from "./batchCredits";
+import { isStripeTestModeConfigured } from "./stripeClient";
+import {
+  authorizeStripeBatchPayment,
+  cancelStripePaymentIntentSafe,
+  captureStripeBatchPayment,
+  recordBatchCaptureFailure,
+} from "./stripeConnectService";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Actor = { id: number; role: string; parentApproved?: boolean };
@@ -396,27 +403,43 @@ async function createBatchInTransaction(tx: Tx, actor: Actor, input: Input, tuto
       });
     }
     const idempotencyKey = `batch-${batch.id}-beta-authorization`;
+    const authRes = await authorizeStripeBatchPayment({
+      batchId: batch.id,
+      parentUserId: student.parentId,
+      proposalVersion: 1,
+      cardPayableCents,
+      creditAppliedCents,
+      currency: "AUD",
+      idempotencyKey,
+    });
     const [payment] = await tx.insert(batchPaymentsTable).values({
       batchId: batch.id,
       payerUserId: student.parentId,
-      provider: cardPayableCents === 0 ? "credit" : "beta",
-      providerReference: cardPayableCents === 0 ? `credit-funded-${batch.id}` : `beta-simulated-${batch.id}`,
+      provider: cardPayableCents === 0 ? "credit" : authRes.provider,
+      providerReference: cardPayableCents === 0
+        ? `credit-funded-${batch.id}`
+        : (authRes.stripePaymentIntentId ?? `beta-simulated-${batch.id}`),
+      stripePaymentIntentId: authRes.stripePaymentIntentId,
+      stripeClientSecret: authRes.stripeClientSecret,
+      authorizationExpiresAt: authRes.authorizationExpiresAt,
       idempotencyKey,
-      status: "authorized",
+      status: authRes.status,
       amountCents: cardPayableCents,
-      authorizedAmountCents: cardPayableCents,
+      authorizedAmountCents: authRes.authorizedAmountCents,
       capturedAmountCents: 0,
       creditAppliedCents,
       currency: "AUD",
     }).returning();
     await tx.insert(batchPaymentEventsTable).values([
-      { paymentId: payment.id, eventType: "authorization_pending", amountCents: cardPayableCents, currency: "AUD", idempotencyKey: `${idempotencyKey}-pending` },
-      { paymentId: payment.id, eventType: "authorized", amountCents: cardPayableCents, currency: "AUD", idempotencyKey: `${idempotencyKey}-authorized` },
+      { paymentId: payment.id, eventType: "authorization_pending", amountCents: cardPayableCents, currency: "AUD", providerReference: authRes.stripePaymentIntentId, idempotencyKey: `${idempotencyKey}-pending` },
+      ...(authRes.status === "authorized"
+        ? [{ paymentId: payment.id, eventType: "authorized", amountCents: cardPayableCents, currency: "AUD", providerReference: authRes.stripePaymentIntentId, idempotencyKey: `${idempotencyKey}-authorized` }]
+        : []),
     ]);
     await tx.insert(bookingBatchEventsTable).values({
       batchId: batch.id, proposalVersion: 1, actorUserId: actor.id, actorRole: actor.role, eventType: "payment_authorized",
     });
-    paymentStatus = "authorized";
+    paymentStatus = authRes.status;
   }
 
   const firstLessonAt = ranges[0]!.scheduledAt;
@@ -669,9 +692,40 @@ export async function acceptBookingBatch(actor: Actor, batchId: number, input: A
 
     if (actor.role === "tutor") {
       const expectedCardCents = Math.max(0, activeProposal.totalAmountCents - finalCreditAppliedCents);
-      if (!existingPayment || existingPayment.status !== "authorized" || existingPayment.authorizedAmountCents !== expectedCardCents) {
+      if (
+        !existingPayment
+        || !["authorized", "capture_pending"].includes(existingPayment.status)
+        || existingPayment.authorizedAmountCents < expectedCardCents
+      ) {
         throw new BookingError("Parent authorization for this proposal amount is missing or no longer valid", 409);
       }
+
+      let capturedAmountCents = expectedCardCents;
+      let stripeChargeId = existingPayment.stripeChargeId ?? null;
+      let processingFeeCents = existingPayment.processingFeeCents ?? 0;
+
+      if (expectedCardCents > 0 && existingPayment.provider === "stripe" && existingPayment.stripePaymentIntentId) {
+        try {
+          const cap = await captureStripeBatchPayment({
+            batchId: batch.id,
+            stripePaymentIntentId: existingPayment.stripePaymentIntentId,
+            finalCardPayableCents: expectedCardCents,
+            proposalVersion: activeVersion,
+            idempotencyKey: `tutor-accept-v${activeVersion}`,
+          });
+          capturedAmountCents = cap.capturedAmountCents;
+          stripeChargeId = cap.stripeChargeId;
+          processingFeeCents = cap.processingFeeCents;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Stripe capture failed";
+          // Record failure asynchronously outside the rolled-back transaction so batch stays unconfirmed for safe retry.
+          setImmediate(() => {
+            void recordBatchCaptureFailure(batch.id, existingPayment.id, activeVersion, msg);
+          });
+          throw new BookingError(`Stripe payment capture failed: ${msg}. Batch remains unconfirmed; retry safely.`, 409);
+        }
+      }
+
       if (finalCreditAppliedCents > 0) {
         await redeemParentCreditsInTx(tx, {
           parentUserId: batch.parentUserId,
@@ -687,23 +741,29 @@ export async function acceptBookingBatch(actor: Actor, batchId: number, input: A
       }
       await tx.update(batchPaymentsTable).set({
         status: "captured",
-        capturedAmountCents: expectedCardCents,
+        capturedAmountCents,
         creditAppliedCents: finalCreditAppliedCents,
+        stripeChargeId,
+        stripeClientSecret: null,
+        processingFeeCents,
+        lastErrorMessage: null,
         updatedAt: now,
       }).where(eq(batchPaymentsTable.id, existingPayment.id));
       await tx.insert(batchPaymentEventsTable).values([
         {
           paymentId: existingPayment.id,
           eventType: "capture_pending",
-          amountCents: expectedCardCents,
+          amountCents: capturedAmountCents,
           currency: batch.currency,
+          providerReference: existingPayment.stripePaymentIntentId,
           idempotencyKey: `batch-${batch.id}-v${activeVersion}-capture-pending`,
         },
         {
           paymentId: existingPayment.id,
           eventType: "captured",
-          amountCents: expectedCardCents,
+          amountCents: capturedAmountCents,
           currency: batch.currency,
+          providerReference: existingPayment.stripePaymentIntentId,
           idempotencyKey: `batch-${batch.id}-v${activeVersion}-captured`,
         },
       ]);
@@ -976,11 +1036,15 @@ export async function declineBookingBatch(actor: Actor, batchId: number, input: 
     )).returning();
 
     if (payment) {
+      if (payment.stripePaymentIntentId) {
+        await cancelStripePaymentIntentSafe(payment.stripePaymentIntentId, `${nextStatus}-v${activeVersion}`);
+      }
       await tx.insert(batchPaymentEventsTable).values({
         paymentId: payment.id,
         eventType: "released",
         amountCents: payment.authorizedAmountCents,
         currency: payment.currency,
+        providerReference: payment.stripePaymentIntentId,
         idempotencyKey: `batch-${batch.id}-v${activeVersion}-${nextStatus}-release`,
       });
       await tx.insert(bookingBatchEventsTable).values({
@@ -1304,17 +1368,33 @@ export async function counterProposeBookingBatch(actor: Actor, batchId: number, 
       .for("update");
 
     if (actor.role === "parent") {
+      const authRes = await authorizeStripeBatchPayment({
+        batchId: batch.id,
+        parentUserId: batch.parentUserId,
+        proposalVersion: nextVersion,
+        cardPayableCents: nextCardPayableCents,
+        creditAppliedCents: nextCreditAppliedCents,
+        currency: batch.currency,
+        idempotencyKey: `counter-v${nextVersion}`,
+        existingPayment: existingPayment ?? null,
+      });
+
       if (!existingPayment) {
         const baseKey = `batch-${batch.id}-beta-authorization`;
         const [createdPayment] = await tx.insert(batchPaymentsTable).values({
           batchId: batch.id,
           payerUserId: batch.parentUserId,
-          provider: nextCardPayableCents === 0 ? "credit" : "beta",
-          providerReference: nextCardPayableCents === 0 ? `credit-funded-${batch.id}` : `beta-simulated-${batch.id}`,
+          provider: nextCardPayableCents === 0 ? "credit" : authRes.provider,
+          providerReference: nextCardPayableCents === 0
+            ? `credit-funded-${batch.id}`
+            : (authRes.stripePaymentIntentId ?? `beta-simulated-${batch.id}`),
+          stripePaymentIntentId: authRes.stripePaymentIntentId,
+          stripeClientSecret: authRes.stripeClientSecret,
+          authorizationExpiresAt: authRes.authorizationExpiresAt,
           idempotencyKey: baseKey,
-          status: "authorized",
+          status: authRes.status,
           amountCents: nextCardPayableCents,
-          authorizedAmountCents: nextCardPayableCents,
+          authorizedAmountCents: authRes.authorizedAmountCents,
           capturedAmountCents: 0,
           creditAppliedCents: nextCreditAppliedCents,
           currency: batch.currency,
@@ -1325,30 +1405,41 @@ export async function counterProposeBookingBatch(actor: Actor, batchId: number, 
             eventType: "authorization_pending",
             amountCents: nextCardPayableCents,
             currency: batch.currency,
+            providerReference: authRes.stripePaymentIntentId,
             idempotencyKey: `batch-${batch.id}-v${nextVersion}-auth-pending`,
           },
-          {
-            paymentId: createdPayment.id,
-            eventType: "authorized",
-            amountCents: nextCardPayableCents,
-            currency: batch.currency,
-            idempotencyKey: `batch-${batch.id}-v${nextVersion}-authorized`,
-          },
+          ...(authRes.status === "authorized"
+            ? [{
+                paymentId: createdPayment.id,
+                eventType: "authorized",
+                amountCents: nextCardPayableCents,
+                currency: batch.currency,
+                providerReference: authRes.stripePaymentIntentId,
+                idempotencyKey: `batch-${batch.id}-v${nextVersion}-authorized`,
+              }]
+            : []),
         ]);
       } else {
         await tx.update(batchPaymentsTable).set({
-          provider: nextCardPayableCents === 0 ? "credit" : "beta",
-          status: "authorized",
+          provider: nextCardPayableCents === 0 ? "credit" : authRes.provider,
+          providerReference: nextCardPayableCents === 0
+            ? `credit-funded-${batch.id}`
+            : (authRes.stripePaymentIntentId ?? existingPayment.providerReference),
+          stripePaymentIntentId: authRes.stripePaymentIntentId,
+          stripeClientSecret: authRes.stripeClientSecret,
+          authorizationExpiresAt: authRes.authorizationExpiresAt,
+          status: authRes.status,
           amountCents: nextCardPayableCents,
-          authorizedAmountCents: nextCardPayableCents,
+          authorizedAmountCents: authRes.authorizedAmountCents,
           creditAppliedCents: nextCreditAppliedCents,
           updatedAt: now,
         }).where(eq(batchPaymentsTable.id, existingPayment.id));
         await tx.insert(batchPaymentEventsTable).values({
           paymentId: existingPayment.id,
-          eventType: "authorized",
+          eventType: authRes.status === "authorized" ? "authorized" : "authorization_pending",
           amountCents: nextCardPayableCents,
           currency: batch.currency,
+          providerReference: authRes.stripePaymentIntentId,
           idempotencyKey: `batch-${batch.id}-v${nextVersion}-authorized`,
         });
       }
@@ -1359,11 +1450,15 @@ export async function counterProposeBookingBatch(actor: Actor, batchId: number, 
         actorRole: actor.role,
         eventType: "payment_authorized",
       });
-    } else if (existingPayment && existingPayment.status === "authorized") {
+    } else if (existingPayment && (existingPayment.status === "authorized" || existingPayment.status === "authorization_pending")) {
       // Tutor counter-proposed new terms: release prior parent authorization until parent explicitly accepts.
+      if (existingPayment.stripePaymentIntentId) {
+        await cancelStripePaymentIntentSafe(existingPayment.stripePaymentIntentId, `tutor-counter-v${nextVersion}`);
+      }
       await tx.update(batchPaymentsTable).set({
         status: "released",
         creditAppliedCents: 0,
+        stripeClientSecret: null,
         updatedAt: now,
       }).where(eq(batchPaymentsTable.id, existingPayment.id));
       await tx.insert(batchPaymentEventsTable).values({
@@ -1449,9 +1544,12 @@ export async function expireBookingBatches(now = new Date()) {
           .where(eq(bookingBatchesTable.id, batch.id));
       }
       if (payment) {
+        if (payment.stripePaymentIntentId) {
+          await cancelStripePaymentIntentSafe(payment.stripePaymentIntentId, `expired-batch-${batch.id}`);
+        }
         await tx.insert(batchPaymentEventsTable).values({
           paymentId: payment.id, eventType: "released", amountCents: payment.authorizedAmountCents,
-          currency: payment.currency, idempotencyKey: `batch-${batch.id}-v${batch.activeProposalVersion ?? 1}-expired-release`,
+          currency: payment.currency, providerReference: payment.stripePaymentIntentId, idempotencyKey: `batch-${batch.id}-v${batch.activeProposalVersion ?? 1}-expired-release`,
         });
         await tx.insert(bookingBatchEventsTable).values({
           batchId: batch.id, proposalVersion: batch.activeProposalVersion,

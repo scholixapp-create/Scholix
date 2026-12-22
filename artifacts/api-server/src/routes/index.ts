@@ -19,11 +19,13 @@ import accountRemovalRouter from "./accountRemoval";
 import adminRequestsRouter from "./adminRequests";
 import parentInformationRouter from "./parentInformation";
 import bookingBatchesRouter from "./bookingBatches";
+import stripeRouter from "./stripe";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(authRouter);
+router.use(stripeRouter);
 router.use(tutorUpdatesRouter);
 router.use(verificationRouter);
 router.use(tutorsRouter);

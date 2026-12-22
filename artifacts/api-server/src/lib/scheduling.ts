@@ -10,7 +10,7 @@ export type BookingRange = {
 export type WeeklyWindow = { dayOfWeek: number | null; startTime: string; endTime: string };
 
 export class BookingError extends Error {
-  constructor(message: string, readonly statusCode: 400 | 403 | 404 | 409 = 409) { super(message); }
+  constructor(message: string, readonly statusCode: 400 | 403 | 404 | 409 | 502 | 503 = 409) { super(message); }
 }
 
 function parts(date: Date, timezone: string) {

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-reac
 
 type FinancialOverview = {
   currency: string;
+  stripeTestModeConfigured?: boolean;
   totals: {
     capturedBatchPaymentsCents: number;
     creditFundedBatchesCents: number;
@@ -45,6 +46,8 @@ type FinancialOverview = {
     amountCents: number;
     transferStatus: string;
     bankPayoutStatus: string;
+    stripeTransferId?: string | null;
+    failureReason?: string | null;
   }>;
   negativeBalances: Array<{
     id: number;
@@ -130,6 +133,54 @@ export function AdminFinancialOverviewSection() {
     }
   };
 
+  const executeStripeTransfer = async (transferId: number) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const token = localStorage.getItem("scholix_token") ?? "";
+      const res = await fetch(`${import.meta.env.BASE_URL}api/admin/payout-transfers/${transferId}/execute-stripe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ idempotencyKey: `stripe-xfer-${transferId}-${Date.now()}` }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Could not send Stripe transfer");
+      setNotice(`Stripe test transfer ${json.stripeTransferId} sent for Transfer #${transferId}.`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send Stripe transfer");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reverseStripeTransfer = async (transferId: number) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const token = localStorage.getItem("scholix_token") ?? "";
+      const res = await fetch(`${import.meta.env.BASE_URL}api/admin/payout-transfers/${transferId}/reverse-stripe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ idempotencyKey: `stripe-rev-${transferId}-${Date.now()}` }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Could not reverse Stripe transfer");
+      setNotice(
+        json.outcome === "receivable_recorded"
+          ? `Insufficient connected account funds — recorded tutor receivable #${json.receivableId} to offset future earnings.`
+          : `Reversed Stripe transfer (${json.stripeReversalId}).`,
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reverse Stripe transfer");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const simulateTransfer = async (transferId: number, action: string) => {
     setBusy(true);
     setError(null);
@@ -191,7 +242,10 @@ export function AdminFinancialOverviewSection() {
         <div>
           <h2 className="text-base font-bold text-foreground">Batch Financial Ledger &amp; Reconciliation</h2>
           <p className="text-xs text-muted-foreground">
-            Captured future lessons are tracked as obligations until earned. All transfers and bank payouts remain simulated (Phase 5).
+            Captured future lessons are tracked as obligations until earned.{" "}
+            {overview.stripeTestModeConfigured
+              ? "Stripe Connect V2 test mode is active (separate charges and transfers)."
+              : "Stripe test keys not configured — simulated transfers and reconciliation remain active."}
           </p>
         </div>
         <button
@@ -299,8 +353,16 @@ export function AdminFinancialOverviewSection() {
                 <div>
                   <span className="font-semibold text-foreground">Transfer #{tr.id} · Tutor #{tr.tutorId} · {aud(tr.amountCents)}</span>
                   <span className="text-muted-foreground"> ({tr.periodStart} – {tr.periodEnd}) · Transfer: {tr.transferStatus} · Bank: {tr.bankPayoutStatus}</span>
+                  {tr.stripeTransferId && <span className="block text-[11px] text-primary">Stripe: {tr.stripeTransferId}</span>}
+                  {tr.failureReason && <span className="block text-[11px] text-destructive">{tr.failureReason}</span>}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
+                  {overview.stripeTestModeConfigured && (tr.transferStatus === "pending" || tr.transferStatus === "failed") && (
+                    <button type="button" disabled={busy} onClick={() => executeStripeTransfer(tr.id)} className="px-2 py-1 rounded bg-primary text-primary-foreground text-[11px] font-medium">Send Stripe Transfer (Test)</button>
+                  )}
+                  {overview.stripeTestModeConfigured && tr.transferStatus === "succeeded" && tr.stripeTransferId && (
+                    <button type="button" disabled={busy} onClick={() => reverseStripeTransfer(tr.id)} className="px-2 py-1 rounded border border-destructive/40 bg-destructive/10 text-destructive text-[11px] font-medium">Reverse Stripe Transfer</button>
+                  )}
                   {tr.transferStatus === "pending" && (
                     <button type="button" disabled={busy} onClick={() => simulateTransfer(tr.id, "succeed_transfer")} className="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] font-medium">Simulate transfer</button>
                   )}

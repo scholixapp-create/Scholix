@@ -28,6 +28,7 @@ import {
 } from "./batchPhase5Accounting";
 import { calculateCreditBalance } from "./batchPhase4Policy";
 import { BookingError } from "./scheduling";
+import { getStripeConfigStatus } from "./stripeClient";
 
 type Actor = { id: number; role: string };
 
@@ -209,8 +210,10 @@ export async function getAdminFinancialOverview() {
     discrepancyCount: reconciliation.reduce((sum, r) => sum + r.discrepancies.length, 0),
   };
 
+  const stripeCfg = getStripeConfigStatus();
   return {
     currency: "AUD",
+    stripeTestModeConfigured: stripeCfg.configured,
     totals,
     reconciliation,
     payoutBatches: payoutBatches.map((b) => ({
@@ -234,6 +237,8 @@ export async function getAdminFinancialOverview() {
       transferStatus: t.status,
       bankPayoutStatus: t.bankPayoutStatus,
       bankPaidAt: t.bankPaidAt?.toISOString() ?? null,
+      stripeTransferId: t.stripeTransferId ?? null,
+      failureReason: t.failureReason ?? null,
       createdAt: t.createdAt.toISOString(),
     })),
     negativeBalances: receivables.map((r) => ({

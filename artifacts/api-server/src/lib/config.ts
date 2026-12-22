@@ -23,6 +23,10 @@ export const config = {
   resendApiKey: process.env["RESEND_API_KEY"] ?? null,
   frontendUrl: optionalEnv("FRONTEND_URL", "http://localhost:3000"),
   sessionSecret: optionalEnv("SESSION_SECRET", ""),
+  stripeSecretKey: process.env["STRIPE_SECRET_KEY"] ?? null,
+  stripePublishableKey: process.env["STRIPE_PUBLISHABLE_KEY"] ?? null,
+  stripeWebhookSecret: process.env["STRIPE_WEBHOOK_SECRET"] ?? null,
+  stripeThinWebhookSecret: process.env["STRIPE_THIN_WEBHOOK_SECRET"] ?? null,
   nodeEnv: process.env["NODE_ENV"] ?? "development",
   isProduction: process.env["NODE_ENV"] === "production",
 } as const;

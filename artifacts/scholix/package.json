@@ -78,6 +78,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@stripe/stripe-js": "^10.5.1",
     "serve": "^14.2.6"
   }
 }

@@ -197,6 +197,10 @@ export const batchPaymentsTable = pgTable("batch_payments", {
   creditAppliedCents: integer("credit_applied_cents").notNull().default(0),
   processingFeeCents: integer("processing_fee_cents").notNull().default(0),
   stripePaymentIntentId: text("stripe_payment_intent_id"),
+  stripeClientSecret: text("stripe_client_secret"),
+  stripeChargeId: text("stripe_charge_id"),
+  authorizationExpiresAt: timestamp("authorization_expires_at", { withTimezone: true }),
+  lastErrorMessage: text("last_error_message"),
   currency: text("currency").notNull().default("AUD"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -212,6 +216,7 @@ export const batchPaymentsTable = pgTable("batch_payments", {
   index("batch_payments_status_idx").on(table.status, table.updatedAt),
   uniqueIndex("batch_payments_batch_id_uidx").on(table.batchId),
   uniqueIndex("batch_payments_id_batch_uidx").on(table.id, table.batchId),
+  uniqueIndex("batch_payments_stripe_pi_uidx").on(table.stripePaymentIntentId).where(sql`${table.stripePaymentIntentId} IS NOT NULL`),
 ]);
 
 export const batchPaymentEventsTable = pgTable("batch_payment_events", {
