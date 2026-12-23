@@ -4,7 +4,7 @@ import {
   parentInformationRequestsTable,
 } from "@workspace/db";
 
-export type RequestKind = "removal" | "reapplication" | "parent_approval" | "tutor_verification" | "qualification_update" | "parent_info_response";
+export type RequestKind = "removal" | "reapplication" | "parent_approval" | "tutor_verification" | "qualification_update" | "profile_picture_update" | "parent_info_response";
 export type RequestPriority = "urgent" | "high" | "normal";
 export const requestPriority: Record<RequestKind, RequestPriority> = {
   removal: "urgent",
@@ -13,6 +13,7 @@ export const requestPriority: Record<RequestKind, RequestPriority> = {
   parent_approval: "normal",
   tutor_verification: "normal",
   qualification_update: "normal",
+  profile_picture_update: "normal",
 };
 const ranks = { urgent: 0, high: 1, normal: 2 };
 export function orderUserRequests<T extends { id: string; priority: RequestPriority; requestedAt: Date }>(requests: T[]): T[] {
@@ -29,7 +30,7 @@ const identity = {
 };
 const eligible = and(eq(usersTable.isActive, true), isNull(usersTable.archivedAt));
 export async function listPendingUserRequests() {
-  const [removals, reapplications, parents, verification, qualifications, parentInfoResponses] = await Promise.all([
+  const [removals, reapplications, parents, verification, qualifications, profilePictures, parentInfoResponses] = await Promise.all([
     db.select({ ...identity, resourceId: accountDeletionRequestsTable.id,
       requestedAt: accountDeletionRequestsTable.requestedAt, reason: accountDeletionRequestsTable.reason })
       .from(accountDeletionRequestsTable).innerJoin(usersTable, eq(usersTable.id, accountDeletionRequestsTable.userId))
@@ -49,6 +50,10 @@ export async function listPendingUserRequests() {
       createdAt: tutorsTable.createdAt }).from(tutorsTable)
       .innerJoin(usersTable, eq(usersTable.id, tutorsTable.userId))
       .where(and(eligible, eq(usersTable.role, "tutor"), eq(tutorsTable.educationReviewStatus, "pending"))),
+    db.select({ ...identity, resourceId: tutorsTable.id, requestedAt: tutorsTable.profilePictureSubmittedAt,
+      createdAt: tutorsTable.createdAt }).from(tutorsTable)
+      .innerJoin(usersTable, eq(usersTable.id, tutorsTable.userId))
+      .where(and(eligible, eq(usersTable.role, "tutor"), eq(tutorsTable.profilePictureReviewStatus, "pending"), isNotNull(tutorsTable.pendingProfilePicturePath))),
     db.select({ ...identity, resourceId: parentInformationRequestsTable.id,
       requestedAt: parentInformationRequestsTable.respondedAt,
       reason: parentInformationRequestsTable.responseText })
@@ -67,6 +72,8 @@ export async function listPendingUserRequests() {
     ...verification.map((r) => item("tutor_verification", r)),
     ...qualifications.map(({ createdAt, ...r }) =>
       item("qualification_update", { ...r, requestedAt: r.requestedAt ?? createdAt })),
+    ...profilePictures.map(({ createdAt, ...r }) =>
+      item("profile_picture_update", { ...r, requestedAt: r.requestedAt ?? createdAt })),
     ...parentInfoResponses.filter((r) => r.requestedAt !== null)
       .map((r) => item("parent_info_response", { ...r, requestedAt: r.requestedAt! }, r.reason)),
   ]);

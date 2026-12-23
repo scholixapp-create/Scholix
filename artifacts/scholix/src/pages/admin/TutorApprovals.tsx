@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useUpdateTutorCommissionWaiver } from "@workspace/api-client-react";
 import EducationReviewPanel, { hasPendingEducation, type EducationFields } from "@/components/admin/EducationReviewPanel";
+import ProfilePictureReviewPanel, { hasPendingProfilePicture, type ProfilePictureFields } from "@/components/admin/ProfilePictureReviewPanel";
+import TutorAvatar from "@/components/TutorAvatar";
 import { GraduationCap, CheckCircle, XCircle, Clock, FileText, Download, Eye, Shield, AlertTriangle, ChevronDown } from "lucide-react";
 import { openProtectedDocument } from "@/lib/protectedDocument";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-interface TutorWithDocs extends EducationFields {
+interface TutorWithDocs extends EducationFields, ProfilePictureFields {
   id: number;
   userId: number;
   firstName: string;
@@ -31,7 +33,7 @@ interface TutorWithDocs extends EducationFields {
   documents: { id: number; docType: string; originalName: string; uploadedAt: string }[];
 }
 
-type StatusFilter = "all" | "pending" | "verified" | "rejected" | "expired" | "qualifications";
+type StatusFilter = "all" | "pending" | "verified" | "rejected" | "expired" | "qualifications" | "photos";
 
 function getToken() {
   return localStorage.getItem("scholix_token") ?? "";
@@ -156,16 +158,18 @@ export default function AdminTutorApprovals() {
     }
   };
 
-  const FILTER_TABS: StatusFilter[] = ["all", "pending", "qualifications", "verified", "rejected", "expired"];
+  const FILTER_TABS: StatusFilter[] = ["all", "pending", "qualifications", "photos", "verified", "rejected", "expired"];
 
   const filtered = tutors.filter((t) => {
     if (filter === "all") return true;
     if (filter === "qualifications") return hasPendingEducation(t);
+    if (filter === "photos") return hasPendingProfilePicture(t);
     return normaliseStatus(t.verificationStatus) === filter;
   });
 
   const pendingCount = tutors.filter((t) => normaliseStatus(t.verificationStatus) === "pending").length;
   const educationCount = tutors.filter(hasPendingEducation).length;
+  const photoCount = tutors.filter(hasPendingProfilePicture).length;
   const expiredCount = tutors.filter((t) => normaliseStatus(t.verificationStatus) === "expired").length;
   const closeWaiverDialog = () => {
     if (waiverMutation.isPending) return;
@@ -204,6 +208,11 @@ export default function AdminTutorApprovals() {
               {educationCount} qualification {educationCount === 1 ? "update" : "updates"}
             </span>
           )}
+          {photoCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-xs font-bold">
+              {photoCount} profile {photoCount === 1 ? "photo" : "photos"}
+            </span>
+          )}
           {expiredCount > 0 && (
             <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-bold">
               {expiredCount} expired
@@ -216,7 +225,13 @@ export default function AdminTutorApprovals() {
       {/* Filter tabs */}
       <div className="flex gap-1 mb-4 p-1 bg-muted rounded-xl overflow-x-auto">
         {FILTER_TABS.map((f) => {
-          const count = f === "all" ? tutors.length : f === "qualifications" ? tutors.filter(hasPendingEducation).length : tutors.filter((t) => normaliseStatus(t.verificationStatus) === f).length;
+          const count = f === "all"
+            ? tutors.length
+            : f === "qualifications"
+              ? tutors.filter(hasPendingEducation).length
+              : f === "photos"
+                ? tutors.filter(hasPendingProfilePicture).length
+                : tutors.filter((t) => normaliseStatus(t.verificationStatus) === f).length;
           return (
             <button
               key={f}
@@ -225,7 +240,7 @@ export default function AdminTutorApprovals() {
                 filter === f ? "bg-card shadow-xs text-foreground" : "text-muted-foreground"
               }`}
             >
-              {f === "qualifications" ? "Qualification updates" : f.charAt(0).toUpperCase() + f.slice(1)}
+              {f === "qualifications" ? "Qualification updates" : f === "photos" ? "Profile photos" : f.charAt(0).toUpperCase() + f.slice(1)}
               <span className="ml-1 text-[10px] opacity-60">({count})</span>
             </button>
           );
@@ -252,9 +267,12 @@ export default function AdminTutorApprovals() {
               }`}>
                 {/* Summary row */}
                 <div className="p-4 flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                    <GraduationCap size={18} className="text-primary" />
-                  </div>
+                  <TutorAvatar
+                    firstName={tutor.firstName}
+                    lastName={tutor.lastName}
+                    profilePictureUrl={tutor.profilePictureUrl}
+                    size="sm"
+                  />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <Link
@@ -267,6 +285,11 @@ export default function AdminTutorApprovals() {
                       {hasPendingEducation(tutor) && (
                         <Link href={`/admin/tutors/${tutor.id}/review`} className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-semibold hover:underline" data-testid={`link-education-pending-${tutor.id}`}>
                           Qualification update pending
+                        </Link>
+                      )}
+                      {hasPendingProfilePicture(tutor) && (
+                        <Link href={`/admin/tutors/${tutor.id}/review`} className="inline-flex items-center px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[11px] font-semibold hover:underline" data-testid={`link-profile-picture-pending-${tutor.id}`}>
+                          Profile photo pending
                         </Link>
                       )}
                     </div>
@@ -330,6 +353,7 @@ export default function AdminTutorApprovals() {
                     )}
 
                     <EducationReviewPanel tutor={tutor} onDecided={fetchTutors} />
+                    <ProfilePictureReviewPanel tutor={tutor} onDecided={fetchTutors} />
 
                     <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3">
                       <p className="text-xs font-semibold text-foreground">Platform commission exception</p>

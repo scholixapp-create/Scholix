@@ -45,6 +45,7 @@ const kindLabel: Record<string, string> = {
   parent_approval: "Parent approval",
   tutor_verification: "Tutor verification",
   qualification_update: "Qualification update",
+  profile_picture_update: "Profile picture",
   parent_info_response: "Parent information response",
 };
 const priorityCls: Record<string, string> = {
@@ -54,7 +55,7 @@ const priorityCls: Record<string, string> = {
 };
 function dateLabel(kind: string) {
   if (kind === "tutor_verification" || kind === "parent_approval") return "Account created";
-  if (kind === "qualification_update") return "Submitted";
+  if (kind === "qualification_update" || kind === "profile_picture_update") return "Submitted";
   if (kind === "reapplication") return "Reapplied";
   return "Requested";
 }
@@ -183,9 +184,13 @@ export default function UserRequestsQueue({ onReviewed, onSelectUser }: Props) {
               <button type="button" onClick={() => open({ ...r, id: r.resourceId }, "reject")} className="flex-1 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted" data-testid={`button-reject-deletion-${r.resourceId}`}>Reject</button>
               <button type="button" onClick={() => open({ ...r, id: r.resourceId }, "approve")} className="flex-1 rounded-lg border border-destructive/40 px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/5" data-testid={`button-approve-deletion-${r.resourceId}`}>Approve removal</button>
             </>
-          ) : r.kind === "tutor_verification" || r.kind === "qualification_update" ? (
+          ) : r.kind === "tutor_verification" || r.kind === "qualification_update" || (r.kind as string) === "profile_picture_update" ? (
             <Link href={`/admin/tutors/${r.resourceId}/review`} className="flex-1 text-center rounded-lg bg-primary text-primary-foreground px-3 py-2 text-xs font-semibold hover:opacity-90" data-testid={`link-review-tutor-${r.id}`}>
-              {r.kind === "tutor_verification" ? "Review tutor verification" : "Review qualifications"}
+              {r.kind === "tutor_verification"
+                ? "Review tutor verification"
+                : (r.kind as string) === "profile_picture_update"
+                  ? "Review profile picture"
+                  : "Review qualifications"}
             </Link>
           ) : (
             <button type="button" onClick={() => onSelectUser?.(r.userId)} disabled={!onSelectUser} className="flex-1 rounded-lg bg-primary text-primary-foreground px-3 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50" data-testid={`button-open-user-request-${r.id}`}>

@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { GraduationCap, ShieldCheck, Star, BookOpen, Clock, ArrowLeft, MapPin, Award, Monitor, Layers } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import TestModeBanner from "@/components/TestModeBanner";
+import TutorAvatar from "@/components/TutorAvatar";
 import { parseTutorProfileId } from "@/lib/tutorProfileLink";
 
 const MODE_LABELS: Record<string, string> = {
@@ -80,6 +81,7 @@ export default function TutorProfile() {
   const educationDetails = (tutor.data as { educationDetails?: string | null })?.educationDetails;
   const teachingMode = (tutor.data as { teachingMode?: string })?.teachingMode ?? "online";
   const travelBufferMinutes = (tutor.data as { travelBufferMinutes?: number })?.travelBufferMinutes ?? 0;
+  const profilePictureUrl = (tutor.data as { profilePictureUrl?: string | null })?.profilePictureUrl ?? null;
   const isVerified = verificationStatus === "verified";
 
   if (tutor.isLoading) {
@@ -118,7 +120,17 @@ export default function TutorProfile() {
             </Link>
 
             <div className="flex items-start gap-4">
-              <InitialsAvatar first={t.firstName} last={t.lastName} size="lg" />
+              {profilePictureUrl ? (
+                <TutorAvatar
+                  firstName={t.firstName}
+                  lastName={t.lastName}
+                  profilePictureUrl={profilePictureUrl}
+                  size="xl"
+                  className="border-2 border-white/25"
+                />
+              ) : (
+                <InitialsAvatar first={t.firstName} last={t.lastName} size="lg" />
+              )}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-2xl font-extrabold text-white">

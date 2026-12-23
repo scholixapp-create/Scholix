@@ -11,6 +11,11 @@ export interface TutorMe {
   wwccNumber?: string | null;
   wwccExpiry?: string | null;
   educationDetails?: string | null;
+  profilePictureUrl?: string | null;
+  hasPendingProfilePicture?: boolean;
+  profilePictureReviewStatus?: string | null;
+  profilePictureReviewNotes?: string | null;
+  profilePictureSubmittedAt?: string | null;
   abn?: string | null;
   documents?: { id: number; docType: string; originalName: string; uploadedAt?: string }[];
 }

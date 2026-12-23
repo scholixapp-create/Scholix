@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { openProtectedDocument } from "@/lib/protectedDocument";
 import { useParams, Link } from "wouter";
 import EducationReviewPanel, { type EducationFields } from "@/components/admin/EducationReviewPanel";
-import { ArrowLeft, GraduationCap, FileText, Download, CheckCircle, XCircle, MessageSquare, Clock, Shield, BookOpen } from "lucide-react";
+import ProfilePictureReviewPanel, { type ProfilePictureFields } from "@/components/admin/ProfilePictureReviewPanel";
+import TutorAvatar from "@/components/TutorAvatar";
+import { ArrowLeft, FileText, Download, CheckCircle, XCircle, MessageSquare, Clock, Shield, BookOpen } from "lucide-react";
 
 function getToken() { return localStorage.getItem("scholix_token") ?? ""; }
 
-interface TutorWithDocs extends EducationFields {
+interface TutorWithDocs extends EducationFields, ProfilePictureFields {
   id: number;
   userId: number;
   firstName: string;
@@ -131,9 +133,12 @@ export default function TutorReview() {
       {/* Header */}
       <div className="bg-card border border-card-border rounded-2xl p-5 mb-4">
         <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-            <GraduationCap size={24} className="text-primary" />
-          </div>
+          <TutorAvatar
+            firstName={tutor.firstName}
+            lastName={tutor.lastName}
+            profilePictureUrl={tutor.profilePictureUrl}
+            size="lg"
+          />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap mb-0.5">
               <h1 className="text-lg font-bold text-foreground">{tutor.firstName} {tutor.lastName}</h1>
@@ -234,6 +239,10 @@ export default function TutorReview() {
 
       <div className="mb-4">
         <EducationReviewPanel tutor={tutor} onDecided={refreshTutor} />
+      </div>
+
+      <div className="mb-4">
+        <ProfilePictureReviewPanel tutor={tutor} onDecided={refreshTutor} />
       </div>
 
       {/* Documents */}

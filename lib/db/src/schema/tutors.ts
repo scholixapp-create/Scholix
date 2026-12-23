@@ -28,6 +28,13 @@ export const tutorsTable = pgTable("tutors", {
   educationReviewStatus: text("education_review_status").notNull().default("none"),
   educationReviewNotes: text("education_review_notes"),
   educationSubmittedAt: timestamp("education_submitted_at", { precision: 3 }),
+  profilePicturePath: text("profile_picture_path"),
+  profilePictureMimeType: text("profile_picture_mime_type"),
+  pendingProfilePicturePath: text("pending_profile_picture_path"),
+  pendingProfilePictureMimeType: text("pending_profile_picture_mime_type"),
+  profilePictureReviewStatus: text("profile_picture_review_status").notNull().default("none"),
+  profilePictureReviewNotes: text("profile_picture_review_notes"),
+  profilePictureSubmittedAt: timestamp("profile_picture_submitted_at", { precision: 3 }),
   promotionActions: text("promotion_actions").array().notNull().default([]),
   firstStudentId: integer("first_student_id"),
   commissionWaived: boolean("commission_waived").notNull().default(false),
@@ -60,6 +67,7 @@ export const tutorsTable = pgTable("tutors", {
   check("tutors_stripe_entity_type_check", sql`${table.stripeEntityType} IN ('individual', 'company')`),
   check("tutors_stripe_onboarding_status_check", sql`${table.stripeOnboardingStatus} IN ('not_connected', 'pending', 'restricted', 'complete')`),
   check("tutors_stripe_transfers_capability_check", sql`${table.stripeTransfersCapabilityStatus} IN ('inactive', 'pending', 'active', 'restricted')`),
+  check("tutors_profile_picture_review_status_check", sql`${table.profilePictureReviewStatus} IN ('none', 'pending', 'approved', 'rejected')`),
 ]);
 
 export const insertTutorSchema = createInsertSchema(tutorsTable).omit({ id: true, createdAt: true });

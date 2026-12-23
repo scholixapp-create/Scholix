@@ -10,6 +10,7 @@ import { verificationInfoRequestedEmailHtml } from "../lib/email";
 import { config } from "../lib/config";
 import { prepareUploadsDirectory } from "../lib/uploadStorage";
 import { educationProposal, EducationError } from "../lib/tutorEducation";
+import { approvedProfilePictureUrl } from "../lib/tutorProfilePicture";
 
 const router = Router();
 
@@ -73,6 +74,11 @@ router.get("/tutors/me", requireAuth, async (req, res) => {
     educationReviewStatus: row.tutors.educationReviewStatus,
     educationReviewNotes: row.tutors.educationReviewNotes,
     educationSubmittedAt: row.tutors.educationSubmittedAt?.toISOString() ?? null,
+    profilePictureUrl: approvedProfilePictureUrl(row.tutors.id, row.tutors.profilePicturePath),
+    hasPendingProfilePicture: Boolean(row.tutors.pendingProfilePicturePath && row.tutors.profilePictureReviewStatus === "pending"),
+    profilePictureReviewStatus: row.tutors.profilePictureReviewStatus,
+    profilePictureReviewNotes: row.tutors.profilePictureReviewNotes,
+    profilePictureSubmittedAt: row.tutors.profilePictureSubmittedAt?.toISOString() ?? null,
     abn: row.tutors.abn ?? null,
     documents: docs.map((d) => ({
       id: d.id,
@@ -257,6 +263,11 @@ router.get("/admin/tutors/all", requireAdmin, async (_req, res) => {
         educationReviewStatus: row.tutors.educationReviewStatus,
         educationReviewNotes: row.tutors.educationReviewNotes,
         educationSubmittedAt: row.tutors.educationSubmittedAt?.toISOString() ?? null,
+        profilePictureUrl: approvedProfilePictureUrl(row.tutors.id, row.tutors.profilePicturePath),
+        hasPendingProfilePicture: Boolean(row.tutors.pendingProfilePicturePath && row.tutors.profilePictureReviewStatus === "pending"),
+        profilePictureReviewStatus: row.tutors.profilePictureReviewStatus,
+        profilePictureReviewNotes: row.tutors.profilePictureReviewNotes,
+        profilePictureSubmittedAt: row.tutors.profilePictureSubmittedAt?.toISOString() ?? null,
         abn: row.tutors.abn ?? null,
         // Audit trail
         wwccVerifiedBy: row.tutors.wwccVerifiedBy ?? null,

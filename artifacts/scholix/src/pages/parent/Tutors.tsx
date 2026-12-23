@@ -3,6 +3,7 @@ import { useListTutors } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import { GraduationCap, Star, Search, ShieldCheck, Award, Monitor, MapPin, Layers } from "lucide-react";
 import { tutorProfilePath } from "@/lib/tutorProfileLink";
+import TutorAvatar from "@/components/TutorAvatar";
 
 type ModeFilter = "all" | "online" | "in_person" | "both";
 
@@ -134,16 +135,19 @@ export default function ParentTutors() {
           {filtered.map((tutor) => {
             const sessionCount = (tutor as { sessionCount?: number }).sessionCount ?? 0;
             const verificationStatus = (tutor as { verificationStatus?: string }).verificationStatus;
+            const profilePictureUrl = (tutor as { profilePictureUrl?: string | null }).profilePictureUrl ?? null;
             const isVerified = verificationStatus === "verified";
-            const initials = `${tutor.firstName[0]}${tutor.lastName[0]}`;
 
             return (
               <div key={tutor.id} className="bg-card border border-card-border rounded-xl p-4">
                 <div className="flex items-start gap-3">
                   {/* Avatar */}
-                  <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0 font-bold text-primary text-sm">
-                    {initials}
-                  </div>
+                  <TutorAvatar
+                    firstName={tutor.firstName}
+                    lastName={tutor.lastName}
+                    profilePictureUrl={profilePictureUrl}
+                    size="md"
+                  />
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">

@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { GraduationCap, Star, Search, ArrowRight, Monitor, MapPin, Layers } from "lucide-react";
 import { tutorProfilePath } from "@/lib/tutorProfileLink";
 import TestModeBanner from "@/components/TestModeBanner";
+import TutorAvatar from "@/components/TutorAvatar";
 
 type ModeFilter = "all" | "online" | "in_person" | "both";
 
@@ -15,6 +16,7 @@ interface PublicTutor {
   subjects: string[];
   hourlyRate: number;
   teachingMode?: string;
+  profilePictureUrl?: string | null;
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -182,9 +184,12 @@ export default function TutorDirectory() {
                 >
                   {/* Avatar */}
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0 font-bold text-primary text-sm">
-                      {tutor.firstName[0]}{tutor.lastName[0]}
-                    </div>
+                    <TutorAvatar
+                      firstName={tutor.firstName}
+                      lastName={tutor.lastName}
+                      profilePictureUrl={tutor.profilePictureUrl}
+                      size="md"
+                    />
                     <div className="flex-1 min-w-0">
                       <Link
                         href={tutorProfilePath(tutor)}

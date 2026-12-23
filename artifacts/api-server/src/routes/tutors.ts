@@ -13,6 +13,7 @@ import { bookingStatusEmailHtml, sendEmail } from "../lib/email";
 import { config } from "../lib/config";
 import { canTutorViewParentProfile } from "../lib/tutorParentProfile";
 import { cleanupExpiredTutorDateSettings } from "../lib/availabilityMaintenance";
+import { approvedProfilePictureUrl } from "../lib/tutorProfilePicture";
 
 const router = Router();
 
@@ -55,6 +56,7 @@ function tutorToJson(
     isApproved: tutor.isApproved,
     verificationStatus: tutor.verificationStatus ?? "pending",
     educationDetails: (tutor as Record<string, unknown>).educationDetails as string | null ?? null,
+    profilePictureUrl: approvedProfilePictureUrl(tutor.id, tutor.profilePicturePath),
     sessionCount,
     sessionDurations: parseDurations(tutor.sessionDurations),
     teachingMode: tutor.teachingMode ?? "online",
